@@ -34,6 +34,7 @@ export const ADMIN_SIDEBAR_MODULES = [
   'shifts',
   'time_slots',
   'clothes_weight_tiers',
+  'buckets',
   'config',
 ];
 

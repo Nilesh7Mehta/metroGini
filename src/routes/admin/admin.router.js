@@ -25,6 +25,7 @@ import * as adminKnowAboutUsController from '../../controller/admin/adminKnowAbo
 import * as adminHowWeWorkController from '../../controller/admin/adminHowWeWork.controller.js';
 import * as adminFaqController from '../../controller/admin/adminFaq.controller.js';
 import * as adminClothesWeightTierController from '../../controller/admin/adminClothesWeightTier.controller.js';
+import * as adminBucketController from '../../controller/admin/adminBucket.controller.js';
 import * as adminTermsAndConditionsController from '../../controller/admin/adminTermsAndConditions.controller.js';
 import * as adminPrivacyPolicyController from '../../controller/admin/adminPrivacyPolicy.controller.js';
 import * as configController from '../../controller/common/config.controller.js';
@@ -38,6 +39,7 @@ const cityUpload = createUploader("cities", 2 * 1024 * 1024);
 const serviceUpload = createUploader("services", 2 * 1024 * 1024);
 const knowAboutUsUpload = createUploader("know-about-us", 2 * 1024 * 1024);
 const howWeWorkUpload = createUploader("how-we-work", 10 * 1024 * 1024);
+const bucketUpload = createUploader("buckets", 2 * 1024 * 1024);
 const router = express.Router();
 router.post('/login', adminController.loginAdmin);
 
@@ -151,6 +153,13 @@ router.get('/clothes-weight-tiers/:id', authenticate, isAdmin, adminClothesWeigh
 router.post('/addClothesWeightTier', authenticate, isAdmin, adminClothesWeightTierController.addClothesWeightTier);
 router.put('/updateClothesWeightTier/:id', authenticate, isAdmin, adminClothesWeightTierController.updateClothesWeightTierById);
 router.delete('/deleteClothesWeightTier/:id', authenticate, isAdmin, adminClothesWeightTierController.deleteClothesWeightTierById);
+
+// Buckets (flat-price clothes packages)
+router.get('/buckets', authenticate, isAdmin, adminBucketController.getBucketList);
+router.get('/buckets/:id', authenticate, isAdmin, adminBucketController.getBucketItem);
+router.post('/addBucket', authenticate, isAdmin, bucketUpload.single('image'), adminBucketController.addBucket);
+router.put('/updateBucket/:id', authenticate, isAdmin, bucketUpload.single('image'), adminBucketController.updateBucketById);
+router.delete('/deleteBucket/:id', authenticate, isAdmin, adminBucketController.deleteBucketById);
 
 // Terms & Conditions
 router.get('/terms-and-conditions', authenticate, isAdmin, adminTermsAndConditionsController.getAdminTerms);

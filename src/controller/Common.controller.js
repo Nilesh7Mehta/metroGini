@@ -6,6 +6,7 @@ import { listActiveKnowAboutUs } from "../services/admin/adminKnowAboutUs.servic
 import { listActiveHowWeWork } from "../services/admin/adminHowWeWork.service.js";
 import { listActiveFaqs } from "../services/admin/adminFaq.service.js";
 import { listActiveClothesWeightTiers } from "../services/admin/adminClothesWeightTier.service.js";
+import { listActiveBuckets } from "../services/admin/adminBucket.service.js";
 import { getTermsAndConditionsFromDb } from "../services/common/termsAndConditions.service.js";
 import { getPrivacyPolicyFromDb } from "../services/common/privacyPolicy.service.js";
 import { TERMS_AND_CONDITIONS } from "../constants/termsAndConditions.js";
@@ -163,6 +164,43 @@ export const getClothesWeightTiers = async (req, res, next) => {
   }
 };
 
+export const getBuckets = async (req, res, next) => {
+  try {
+    const serviceIdRaw = req.query.service_id;
+    const serviceId =
+      serviceIdRaw != null && serviceIdRaw !== "" ? Number(serviceIdRaw) : null;
+    if (serviceId != null && (!Number.isInteger(serviceId) || serviceId <= 0)) {
+      return res.status(400).json({
+        success: false,
+        message: "service_id must be a positive integer",
+      });
+    }
+
+    const rows = await listActiveBuckets({ serviceId });
+    return res.status(200).json({
+      success: true,
+      message: "Buckets retrieved successfully",
+      data: rows.map((row) => {
+        const imageUrl = getImageUrl(req, row.image);
+        return {
+          id: row.id,
+          name: row.name,
+          clothes_count: Number(row.clothes_count),
+          price: Number(row.price),
+          compare_at_price:
+            row.compare_at_price == null ? null : Number(row.compare_at_price),
+          image: imageUrl,
+          image_url: imageUrl,
+          description: row.description,
+          sort_order: Number(row.sort_order ?? 0),
+          service_id: row.service_id == null ? null : Number(row.service_id),
+        };
+      }),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
 
 export const shift = async(req , res , next) =>{
     try{

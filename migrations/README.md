@@ -61,3 +61,4 @@ baseline up to the last file you already ran, then run `npm run migrate` for the
 | 072_referral_codes_name_random_backfill.sql | Marker; run `node scripts/migrate-referral-codes-name-random.mjs` to rewrite all personal codes | 071 |
 | 073_referral_codes_prior_customers_backfill.sql | Marker; run `node scripts/backfill-referral-codes-prior-customers.mjs` so prior customers can share codes | 072 |
 | 074_referral_codes_table.sql | Personal refer codes → `referral_codes` table; remove from `coupons` | 070, 071 |
+| 075_buckets.sql | buckets (flat-price clothes packages) | 004 |
