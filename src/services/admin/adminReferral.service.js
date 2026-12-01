@@ -135,21 +135,79 @@ export const getAdminReferralDetailService = async (userId, query = {}) => {
   }
 
   const { page, limit, offset } = parsePagination(query);
+  const search = String(query.search || "").trim();
+  const orderStatus = String(query.order_status || "").trim().toLowerCase();
+  const rewardStatus = String(query.reward_status || "").trim().toLowerCase();
+
+  const rewardStatusExpr = `
+    CASE
+      WHEN rr.id IS NOT NULL THEN 'granted'
+      WHEN o.status = 'cancelled' THEN 'cancelled'
+      WHEN o.status = 'draft' THEN 'on_draft'
+      WHEN o.status = 'delivered' THEN 'pending_grant'
+      ELSE 'pending_delivery'
+    END
+  `;
+
+  const params = [id];
+  let where = `WHERE o.referred_by_user_id = $1`;
+
+  if (orderStatus) {
+    params.push(orderStatus);
+    where += ` AND LOWER(o.status) = $${params.length}`;
+  }
+
+  if (search) {
+    params.push(`%${search}%`);
+    const searchIdx = params.length;
+    const digits = search.replace(/\D/g, "");
+    let orderIdClause = "";
+    if (digits) {
+      params.push(digits);
+      orderIdClause = ` OR o.id::text = $${params.length}`;
+    }
+    where += ` AND (
+      friend.full_name ILIKE $${searchIdx}
+      OR friend.mobile ILIKE $${searchIdx}
+      OR o.order_code ILIKE $${searchIdx}
+      OR o.id::text ILIKE $${searchIdx}
+      ${orderIdClause}
+    )`;
+  }
+
+  if (rewardStatus) {
+    params.push(rewardStatus);
+    where += ` AND (${rewardStatusExpr}) = $${params.length}`;
+  }
+
+  const fromJoins = `
+    FROM orders o
+    JOIN users friend ON friend.id = o.user_id
+    LEFT JOIN services s ON s.id = o.service_id
+    LEFT JOIN referral_rewards rr
+      ON rr.order_id = o.id AND rr.referrer_user_id = $1
+  `;
 
   const countResult = await sql.query(
     `SELECT COUNT(*)::int AS total
-     FROM orders o
-     WHERE o.referred_by_user_id = $1`,
-    [id],
+     ${fromJoins}
+     ${where}`,
+    params,
   );
   const total = countResult.rows[0]?.total || 0;
 
+  const listParams = [...params, limit, offset];
   const { rows: usages } = await sql.query(
     `SELECT
        o.id AS order_id,
        o.order_code,
        o.status AS order_status,
        o.payment_status,
+       o.clothes_count,
+       o.actual_clothes_count,
+       o.estimated_weight_min,
+       o.estimated_weight_max,
+       o.actual_weight,
        o.discount_price,
        o.final_total,
        o.estimated_total,
@@ -158,26 +216,18 @@ export const getAdminReferralDetailService = async (userId, query = {}) => {
        o.cancelled_at,
        o.created_at AS order_created_at,
        o.applied_referral_code_id,
+       s.name AS service_name,
        friend.id AS friend_user_id,
        friend.full_name AS friend_name,
        friend.mobile AS friend_mobile,
        rr.id AS reward_id,
        rr.created_at AS reward_granted_at,
-       CASE
-         WHEN rr.id IS NOT NULL THEN 'granted'
-         WHEN o.status = 'cancelled' THEN 'cancelled'
-         WHEN o.status = 'draft' THEN 'on_draft'
-         WHEN o.status = 'delivered' THEN 'pending_grant'
-         ELSE 'pending_delivery'
-       END AS reward_status
-     FROM orders o
-     JOIN users friend ON friend.id = o.user_id
-     LEFT JOIN referral_rewards rr
-       ON rr.order_id = o.id AND rr.referrer_user_id = $1
-     WHERE o.referred_by_user_id = $1
+       ${rewardStatusExpr} AS reward_status
+     ${fromJoins}
+     ${where}
      ORDER BY o.created_at DESC, o.id DESC
-     LIMIT $2 OFFSET $3`,
-    [id, limit, offset],
+     LIMIT $${listParams.length - 1} OFFSET $${listParams.length}`,
+    listParams,
   );
 
   return {
