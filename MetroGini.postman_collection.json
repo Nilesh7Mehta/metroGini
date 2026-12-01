@@ -617,7 +617,7 @@
                 },
                 "method": "POST",
                 "header": [],
-                "description": "Removes promo OR referral from the order (clears applied_coupon_id, referred_by_user_id, applied_referral_code_id).\nSets auto_coupon_dismissed. After weigh, rebuilds final_total/remaining_amount.",
+                "description": "Promo path only. POST /api/user/order/:id/removeCoupon — clears promo / loyalty / REFERRALREWARD.\nRejects if a friend referral is applied — use Remove Referral Code instead.\nSets auto_coupon_dismissed. After weigh, rebuilds final_total/remaining_amount.",
                 "body": {
                   "mode": "raw",
                   "raw": ""
@@ -632,6 +632,41 @@
                     "order",
                     "{{orderId}}",
                     "removeCoupon"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Remove Referral Code",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [],
+                "description": "Frontend: clear YES→referral path.\n\nPOST /api/user/order/:id/removeReferral — clears applied_referral_code_id, referred_by_user_id, and referral template coupon.\nSets auto_coupon_dismissed. After weigh, rebuilds final_total/remaining_amount.\nPromo coupons must use Remove Coupon Code.",
+                "body": {
+                  "mode": "raw",
+                  "raw": ""
+                },
+                "url": {
+                  "raw": "{{baseUrl}}api/user/order/{{orderId}}/removeReferral",
+                  "host": [
+                    "{{baseUrl}}api"
+                  ],
+                  "path": [
+                    "user",
+                    "order",
+                    "{{orderId}}",
+                    "removeReferral"
                   ]
                 }
               },

@@ -1184,6 +1184,10 @@ export const applyReferralService = async ({
   }
 };
 
+/**
+ * Promo / loyalty / REFERRALREWARD only.
+ * Friend referral codes must use removeReferralService.
+ */
 export const removeCouponService = async ({ order_id, user_id }) => {
   const client = await sql.connect();
   try {
@@ -1191,6 +1195,13 @@ export const removeCouponService = async ({ order_id, user_id }) => {
 
     const order = await loadOrderForCouponMutation(client, order_id, user_id);
     const { isPostWeigh } = assertCouponMutable(order);
+
+    if (order.applied_referral_code_id) {
+      throw {
+        status: 400,
+        message: "Use removeReferral to remove a referral code from this order",
+      };
+    }
 
     if (!order.applied_coupon_id) {
       throw { status: 400, message: "No coupon applied to this order" };
@@ -1285,6 +1296,81 @@ export const removeCouponService = async ({ order_id, user_id }) => {
 
     await client.query("COMMIT");
     return {};
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+};
+
+/**
+ * Friend referral code only — clears applied_referral_code_id / referred_by_user_id
+ * and the referral template coupon on the order.
+ */
+export const removeReferralService = async ({ order_id, user_id }) => {
+  const client = await sql.connect();
+  try {
+    await client.query("BEGIN");
+
+    const order = await loadOrderForCouponMutation(client, order_id, user_id);
+    const { isPostWeigh } = assertCouponMutable(order);
+
+    if (!order.applied_referral_code_id) {
+      throw { status: 400, message: "No referral code applied to this order" };
+    }
+
+    if (isPostWeigh) {
+      const totals = computeFinalTotalsFromOrder({
+        ...order,
+        applied_coupon_id: null,
+        coupon_id: null,
+        discount_type: null,
+        discount_value: null,
+      });
+
+      await client.query(
+        `UPDATE orders
+         SET applied_coupon_id = NULL,
+             discount_price = NULL,
+             referred_by_user_id = NULL,
+             applied_referral_code_id = NULL,
+             auto_coupon_dismissed = true,
+             final_total = $1,
+             remaining_amount = $2,
+             updated_at = NOW()
+         WHERE id = $3`,
+        [totals.final_total, totals.remaining_amount, order_id],
+      );
+
+      const settlement = await syncPaymentStatusAfterFinalBill(client, {
+        orderId: order_id,
+        remainingAmount: totals.remaining_amount,
+      });
+
+      await client.query("COMMIT");
+      return {
+        referred: false,
+        final_total: totals.final_total,
+        remaining_amount: settlement.remaining_amount,
+        payment_status: settlement.payment_status,
+      };
+    }
+
+    await client.query(
+      `UPDATE orders
+       SET applied_coupon_id = NULL,
+           discount_price = NULL,
+           referred_by_user_id = NULL,
+           applied_referral_code_id = NULL,
+           auto_coupon_dismissed = true,
+           updated_at = NOW()
+       WHERE id = $1`,
+      [order_id],
+    );
+
+    await client.query("COMMIT");
+    return { referred: false };
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;

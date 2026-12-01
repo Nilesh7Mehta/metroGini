@@ -43,6 +43,8 @@ router.post('/:id/applyReferral', userOrderController.applyReferral);
 
 router.post('/:id/removeCoupon', userOrderController.removeCoupon);
 
+router.post('/:id/removeReferral', userOrderController.removeReferral);
+
 router.get('/getUserOrder' , userOrderController.getUserOrder);
 router.post('/verify', userOrderController.verifyOrderByCode);
 router.get('/verify', userOrderController.verifyOrderByCode);

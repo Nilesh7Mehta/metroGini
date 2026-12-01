@@ -11,6 +11,7 @@ import {
   applyCouponService,
   applyReferralService,
   removeCouponService,
+  removeReferralService,
   getUserOrdersService,
   getUserOrderByIdService,
   reschedulePickupService,
@@ -265,6 +266,27 @@ export const removeCoupon = async (req, res, next) => {
     });
     return res.status(200).json({
       message: "Coupon removed successfully",
+      ...(result?.final_total != null
+        ? {
+            final_total: result.final_total,
+            remaining_amount: result.remaining_amount,
+          }
+        : {}),
+    });
+  } catch (error) {
+    handleError(error, res, next);
+  }
+};
+
+export const removeReferral = async (req, res, next) => {
+  try {
+    const result = await removeReferralService({
+      order_id: req.params.id,
+      user_id: req.user.id,
+    });
+    return res.status(200).json({
+      message: "Referral code removed successfully",
+      referred: false,
       ...(result?.final_total != null
         ? {
             final_total: result.final_total,

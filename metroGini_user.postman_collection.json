@@ -1284,7 +1284,7 @@
             },
             "method": "POST",
             "header": [],
-            "description": "Clears promo or referral from the order (referred_by + applied_referral_code_id too). Sets auto_coupon_dismissed.",
+            "description": "Promo path only. Clears promo / loyalty / REFERRALREWARD. Rejects if a friend referral is applied — use 9b removeReferral instead. Sets auto_coupon_dismissed.",
             "body": {
               "mode": "raw",
               "raw": ""
@@ -1299,6 +1299,41 @@
                 "order",
                 "{{orderId}}",
                 "removeCoupon"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "9b. Remove Referral",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "description": "YES → referral path remove. POST removeReferral. Clears applied_referral_code_id, referred_by_user_id, and referral template coupon. Sets auto_coupon_dismissed. After weigh, rebuilds final_total/remaining_amount.",
+            "body": {
+              "mode": "raw",
+              "raw": ""
+            },
+            "url": {
+              "raw": "{{baseUrl}}api/user/order/{{orderId}}/removeReferral",
+              "host": [
+                "{{baseUrl}}api"
+              ],
+              "path": [
+                "user",
+                "order",
+                "{{orderId}}",
+                "removeReferral"
               ]
             }
           },
