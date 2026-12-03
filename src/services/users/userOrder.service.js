@@ -27,18 +27,92 @@ import {
   fetchAddressSnapshotById,
   syncOrderAddressSnapshot,
 } from "../../utils/orderAddressSnapshot.util.js";
+import {
+  getServiceById,
+  isWashByBucketService,
+} from "../../utils/serviceMode.util.js";
 
 export const createDraftOrderService = async ({
   user_id,
   service_id,
   clothes_count,
+  bucket_id,
 }) => {
   const client = await sql.connect();
   try {
     await client.query("BEGIN");
 
+    const serviceId = Number(service_id);
+    if (!Number.isInteger(serviceId) || serviceId <= 0) {
+      throw { status: 400, message: "service_id is required" };
+    }
+
+    const service = await getServiceById(serviceId, client);
+    if (!service || service.is_active === false) {
+      throw { status: 400, message: "Invalid or inactive service" };
+    }
+
+    const bucketMode = await isWashByBucketService(serviceId, client);
+
+    let resolvedClothesCount;
+    let resolvedBucketId = null;
+    let estimatedTotal = null;
+    let isBucketOrder = false;
+
+    if (bucketMode) {
+      const bucketId = Number(bucket_id);
+      if (!Number.isInteger(bucketId) || bucketId <= 0) {
+        throw {
+          status: 400,
+          message: "bucket_id is required for Wash by Bucket",
+        };
+      }
+
+      const bucketResult = await client.query(
+        `SELECT id, clothes_count, price, service_id, status
+         FROM buckets
+         WHERE id = $1`,
+        [bucketId],
+      );
+      const bucket = bucketResult.rows[0];
+      if (!bucket || bucket.status !== true) {
+        throw { status: 400, message: "Invalid or inactive bucket" };
+      }
+      if (
+        bucket.service_id != null &&
+        Number(bucket.service_id) !== serviceId
+      ) {
+        throw {
+          status: 400,
+          message: "Bucket does not belong to the selected service",
+        };
+      }
+
+      resolvedBucketId = Number(bucket.id);
+      resolvedClothesCount = Number(bucket.clothes_count);
+      estimatedTotal = Number(bucket.price);
+      isBucketOrder = true;
+    } else {
+      if (bucket_id != null && String(bucket_id).trim() !== "") {
+        throw {
+          status: 400,
+          message: "bucket_id is only allowed for Wash by Bucket",
+        };
+      }
+      resolvedClothesCount = Number(clothes_count);
+      if (!Number.isInteger(resolvedClothesCount) || resolvedClothesCount <= 0) {
+        throw {
+          status: 400,
+          message: "clothes_count must be a positive integer",
+        };
+      }
+    }
+
     const { min: min_weight, max: max_weight } =
-      await getEstimatedWeightRangeFromClothesCount(clothes_count, client);
+      await getEstimatedWeightRangeFromClothesCount(
+        resolvedClothesCount,
+        client,
+      );
 
     const addressResult = await client.query(
       `SELECT id, pincode, address_type, complete_address, floor, landmark,
@@ -70,34 +144,51 @@ export const createDraftOrderService = async ({
     let orderId;
     if (existingDraft.rows.length > 0) {
       const updateResult = await client.query(
-        `UPDATE orders SET service_id=$1, clothes_count=$2, estimated_weight_min=$3,
-         estimated_weight_max=$4, address_id=$5, address_snapshot=$6::jsonb, updated_at=NOW()
-         WHERE id=$7 RETURNING id`,
+        `UPDATE orders
+         SET service_id=$1,
+             clothes_count=$2,
+             estimated_weight_min=$3,
+             estimated_weight_max=$4,
+             address_id=$5,
+             address_snapshot=$6::jsonb,
+             bucket_id=$7,
+             estimated_total=$8,
+             updated_at=NOW()
+         WHERE id=$9
+         RETURNING id`,
         [
-          service_id,
-          clothes_count,
+          serviceId,
+          resolvedClothesCount,
           min_weight,
           max_weight,
           addressId,
           snapshotJson,
+          resolvedBucketId,
+          estimatedTotal,
           existingDraft.rows[0].id,
         ],
       );
       orderId = updateResult.rows[0].id;
     } else {
       const insertResult = await client.query(
-        `INSERT INTO orders (user_id, service_id, clothes_count, estimated_weight_min,
-         estimated_weight_max, address_id, address_snapshot, status, order_code)
-         VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,'draft',$8) RETURNING id`,
+        `INSERT INTO orders (
+           user_id, service_id, clothes_count, estimated_weight_min,
+           estimated_weight_max, address_id, address_snapshot, status, order_code,
+           bucket_id, estimated_total
+         )
+         VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,'draft',$8,$9,$10)
+         RETURNING id`,
         [
           user_id,
-          service_id,
-          clothes_count,
+          serviceId,
+          resolvedClothesCount,
           min_weight,
           max_weight,
           addressId,
           snapshotJson,
           order_code,
+          resolvedBucketId,
+          estimatedTotal,
         ],
       );
       orderId = insertResult.rows[0].id;
@@ -106,9 +197,16 @@ export const createDraftOrderService = async ({
     await client.query("COMMIT");
     return {
       id: orderId,
-      order_id : order_code,
+      order_id: order_code,
+      service_id: serviceId,
+      service_code: service.code || null,
+      bucket_id: resolvedBucketId,
+      clothes_count: resolvedClothesCount,
       estimated_weight_min: min_weight,
       estimated_weight_max: max_weight,
+      estimated_total: estimatedTotal,
+      is_bucket_order: isBucketOrder,
+      coupons_allowed: !isBucketOrder,
     };
   } catch (error) {
     await client.query("ROLLBACK");

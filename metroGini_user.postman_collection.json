@@ -820,7 +820,60 @@
                 "order"
               ]
             },
-            "description": "Creates/updates a draft. Clothes count must be 10–25. Uses the user’s selected default address. Saves {{orderId}} on success."
+            "description": "Wash by Kilo draft. Body: service_id=1 + clothes_count. Saves {{orderId}} on success."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const json = pm.response.json();",
+                  "  const id = json.id || (json.data && json.data.id);",
+                  "  if (id) pm.collectionVariables.set(\"orderId\", String(id));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1b. Create Order (Draft) - Wash by Bucket",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"service_id\": 3,\r\n    \"bucket_id\": 2\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}api/user/order",
+              "host": [
+                "{{baseUrl}}api"
+              ],
+              "path": [
+                "user",
+                "order"
+              ]
+            },
+            "description": "ONLY bucket draft API for now. Body: service_id=3 + bucket_id. Locks clothes_count + estimated_total from bucket. Pricing/coupon/vendor guards not added yet."
           },
           "response": [],
           "event": [
