@@ -1096,7 +1096,7 @@
                 "complete-order"
               ]
             },
-            "description": "One-shot: service type + pickup + auto delivery (+3 days) + finalize. Preferred over steps 2–4 + Finalize."
+            "description": "Schedule + lock pricing. For Wash by Bucket: keeps locked estimated_total (no kg rewrite), returns is_bucket_order/coupons_allowed. Use service_type_id belonging to service 3 for bucket orders. Body needs service_type_id, pickup_date, pickup_slot_id, next_delivery_date."
           },
           "response": []
         },
@@ -1146,7 +1146,7 @@
             },
             "method": "GET",
             "header": [],
-            "description": "Auto-applies loyalty coupon on estimate from coupons table (`auto_apply_loyalty=true`): percentage for 1st-2nd completed orders, per_kg for 3rd+. Skips if user dismissed on this draft.",
+            "description": "Review draft. Kilo: may auto-apply loyalty coupon. Bucket: no loyalty/coupons; returns is_bucket_order, bucket info, and pricing_breakdown with bucket_price + GST (approx_total = price + 18% GST).",
             "url": {
               "raw": "{{baseUrl}}api/user/order/{{orderId}}/review",
               "host": [
