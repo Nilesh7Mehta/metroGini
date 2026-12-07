@@ -378,6 +378,15 @@ const mapAdminOrderRow = (order, selectedDate, shiftByPickupSlot) => {
     : null;
   const gstAmount = amountConfirmed ? Math.round(Number(billing.gst || 0)) : null;
   const couponCode = order.coupon_code || null;
+  const referralCode = order.referral_code || null;
+  const referredByUserId =
+    order.referred_by_user_id != null && order.referred_by_user_id !== ''
+      ? Number(order.referred_by_user_id)
+      : null;
+  const isReferralApplied = Boolean(
+    order.applied_referral_code_id ||
+      (Number.isInteger(referredByUserId) && referredByUserId > 0),
+  );
   const riderName = order.rider_name || null;
   const pickupCompleted = PICKUP_COMPLETED_STATUSES.includes(order.status);
   const deliveryCompleted = order.status === 'delivered';
@@ -411,6 +420,12 @@ const mapAdminOrderRow = (order, selectedDate, shiftByPickupSlot) => {
     charges: totalAmount,
     coupon_applied: couponCode,
     coupon_code: couponCode,
+    is_referral_applied: isReferralApplied,
+    referral_code: referralCode,
+    referred_by_user_id:
+      Number.isInteger(referredByUserId) && referredByUserId > 0
+        ? referredByUserId
+        : null,
     gst: gstAmount,
     gst_amount: gstAmount,
     total_amount: totalAmount,
@@ -515,6 +530,9 @@ const fetchOrdersForRange = async ({
       c.discount_value,
       c.minimum_amount_value,
       c.maximum_amount_value,
+      o.referred_by_user_id,
+      o.applied_referral_code_id,
+      rc.code AS referral_code,
       o.assigned_rider_id,
       r.full_name AS rider_name,
       r.mobile_number AS rider_contact_number,
@@ -537,6 +555,7 @@ const fetchOrdersForRange = async ({
     LEFT JOIN riders r ON r.id = o.assigned_rider_id
     LEFT JOIN vendors v ON v.id = o.vendor_id
     LEFT JOIN coupons c ON c.id = o.applied_coupon_id
+    LEFT JOIN referral_codes rc ON rc.id = o.applied_referral_code_id
     ${ORDER_ZONE_JOINS}
     LEFT JOIN (
       SELECT
@@ -878,6 +897,9 @@ const fetchAdminOrderById = async (orderId) => {
       c.discount_value,
       c.minimum_amount_value,
       c.maximum_amount_value,
+      o.referred_by_user_id,
+      o.applied_referral_code_id,
+      rc.code AS referral_code,
       o.otp_verified,
       o.created_at,
       o.updated_at,
@@ -934,6 +956,7 @@ const fetchAdminOrderById = async (orderId) => {
     LEFT JOIN riders r ON o.assigned_rider_id = r.id
     LEFT JOIN vendors v ON o.vendor_id = v.id
     LEFT JOIN coupons c ON o.applied_coupon_id = c.id
+    LEFT JOIN referral_codes rc ON rc.id = o.applied_referral_code_id
     LEFT JOIN user_address_details uad ON uad.id = o.address_id
     WHERE o.id = $1
       AND o.status <> 'draft'
@@ -1123,6 +1146,14 @@ export const getAdminOrderOperationsService = async (orderId) => {
   ]);
 
   const billing = buildBillingPayload(order);
+  const referredByUserId =
+    order.referred_by_user_id != null && order.referred_by_user_id !== ''
+      ? Number(order.referred_by_user_id)
+      : null;
+  const isReferralApplied = Boolean(
+    order.applied_referral_code_id ||
+      (Number.isInteger(referredByUserId) && referredByUserId > 0),
+  );
   const verifiedCount =
     order.actual_clothes_count != null
       ? formatCountLabel(order.actual_clothes_count, 'Items')
@@ -1135,6 +1166,16 @@ export const getAdminOrderOperationsService = async (orderId) => {
   return {
     id: order.id,
     order_id: order.order_code || `ORD-${String(order.id).padStart(3, '0')}`,
+    referral: isReferralApplied
+      ? {
+          applied: true,
+          code: order.referral_code || null,
+          referred_by_user_id:
+            Number.isInteger(referredByUserId) && referredByUserId > 0
+              ? referredByUserId
+              : null,
+        }
+      : null,
     merchant_assessment: {
       merchant: formatMerchantLabel(order.vendor_name, order.vendor_id),
       verified_count: verifiedCount,
