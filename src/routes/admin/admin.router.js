@@ -156,6 +156,10 @@ router.delete('/deleteClothesWeightTier/:id', authenticate, isAdmin, adminClothe
 
 // Buckets (flat-price clothes packages)
 router.get('/buckets', authenticate, isAdmin, adminBucketController.getBucketList);
+router.get('/buckets/:id/zone-prices', authenticate, isAdmin, adminBucketController.getBucketZonePricesById);
+router.post('/buckets/:id/zone-prices', authenticate, isAdmin, adminBucketController.addBucketZonePrices);
+router.put('/buckets/:id/zone-prices', authenticate, isAdmin, adminBucketController.updateBucketZonePricesById);
+router.post('/addBucketZonePrice', authenticate, isAdmin, adminBucketController.addBucketZonePrices);
 router.get('/buckets/:id', authenticate, isAdmin, adminBucketController.getBucketItem);
 router.post('/addBucket', authenticate, isAdmin, bucketUpload.single('image'), adminBucketController.addBucket);
 router.put('/updateBucket/:id', authenticate, isAdmin, bucketUpload.single('image'), adminBucketController.updateBucketById);

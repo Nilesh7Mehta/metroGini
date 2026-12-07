@@ -1,5 +1,6 @@
 import sql from "../../config/db.js";
 import { deleteFile } from "../../utils/file.service.js";
+import { seedZonePricesForBucket } from "../common/bucketZonePrice.service.js";
 
 const parseBoolean = (value, fallback = true) => {
   if (value === undefined || value === null || value === "") return fallback;
@@ -129,29 +130,44 @@ export const createBucket = async (body, imagePath) => {
 
   await assertUniqueClothesCount(clothesCount, serviceId);
 
-  const { rows } = await sql.query(
-    `
-    INSERT INTO buckets (
-      name, clothes_count, price, compare_at_price, image,
-      description, sort_order, status, service_id
-    )
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-    RETURNING *
-    `,
-    [
-      name,
-      clothesCount,
+  const client = await sql.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query(
+      `
+      INSERT INTO buckets (
+        name, clothes_count, price, compare_at_price, image,
+        description, sort_order, status, service_id
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      RETURNING *
+      `,
+      [
+        name,
+        clothesCount,
+        price,
+        compareAtPrice,
+        imagePath,
+        description,
+        sortOrder,
+        status,
+        serviceId,
+      ],
+    );
+    await seedZonePricesForBucket(
+      client,
+      rows[0].id,
       price,
       compareAtPrice,
-      imagePath,
-      description,
-      sortOrder,
-      status,
-      serviceId,
-    ],
-  );
-
-  return rows[0];
+    );
+    await client.query("COMMIT");
+    return rows[0];
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 };
 
 export const updateBucket = async (id, body, imagePath) => {
