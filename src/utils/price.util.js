@@ -123,7 +123,7 @@ export const calculateOrderPricing = (order) => {
       is_bucket_order: true,
     };
   }
-
+ 
   // 🧮 Weight calculation
   const avg_weight =
     (Number(order.estimated_weight_min) +

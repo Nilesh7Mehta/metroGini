@@ -1127,7 +1127,7 @@
                 "finalize"
               ]
             },
-            "description": "Use only if you set service type, pickup, and delivery yourself instead of Complete Order."
+            "description": "Use only if you set service type, pickup, and delivery yourself instead of Complete Order. Bucket orders keep locked estimated_total (no kg rewrite)."
           },
           "response": []
         },
@@ -1177,7 +1177,7 @@
             },
             "method": "POST",
             "header": [],
-            "description": "NO → promo path. POST applyCoupon (coupons only). Clears referral if present. Use 8c for friend referral codes.",
+            "description": "NO → promo path. POST applyCoupon (coupons only). Clears referral if present. Use 8c for friend referral codes. Blocked on Wash by Bucket orders (400).",
             "body": {
               "mode": "raw",
               "raw": "{\r\n  \"coupon_code\": \"FIRSTORDER\"\r\n}",
@@ -1257,7 +1257,7 @@
             },
             "method": "POST",
             "header": [],
-            "description": "YES → referral path. POST applyReferral { referral_code }. Looks up referral_codes only. Clears promo. % from REFERRAL_CODE_TEMPLATE.",
+            "description": "YES → referral path. POST applyReferral { referral_code }. Looks up referral_codes only. Clears promo. % from REFERRAL_CODE_TEMPLATE. Blocked on Wash by Bucket orders (400).",
             "body": {
               "mode": "raw",
               "raw": "{\r\n  \"referral_code\": \"{{referralCode}}\"\r\n}",

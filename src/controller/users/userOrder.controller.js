@@ -117,7 +117,13 @@ export const updateOrderInstructions = async (req, res, next) => {
 
 export const finalizeOrder = async (req, res, next) => {
   try {
-    const { estimated_total, timestamps, booked_at } = await finalizeOrderService({
+    const {
+      estimated_total,
+      timestamps,
+      booked_at,
+      is_bucket_order,
+      coupons_allowed,
+    } = await finalizeOrderService({
       order_id: req.params.id,
       user_id: req.user.id,
     });
@@ -126,7 +132,9 @@ export const finalizeOrder = async (req, res, next) => {
       .json({
         message: "Order finalized successfully",
         order_id: req.params.id,
-        estimated_total: estimated_total.toFixed(2),
+        estimated_total: Number(estimated_total).toFixed(2),
+        is_bucket_order: Boolean(is_bucket_order),
+        coupons_allowed: coupons_allowed !== false,
         timestamps,
         booked_at,
       });

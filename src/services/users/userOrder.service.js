@@ -460,11 +460,20 @@ export const finalizeOrderService = async ({ order_id, user_id }) => {
     (Number(order.estimated_weight_min) + Number(order.estimated_weight_max)) /
     2;
   const peak_charge = order.is_peak ? Number(order.peak_extra_charge) : 0;
-  const estimated_total =
-    avg_weight * base_price_per_kg +
-    avg_weight * extra_price_per_kg +
-    flat_fee +
-    peak_charge;
+  const bucketOrder = Boolean(order.bucket_id);
+  const estimated_total = bucketOrder
+    ? Number(order.estimated_total)
+    : avg_weight * base_price_per_kg +
+      avg_weight * extra_price_per_kg +
+      flat_fee +
+      peak_charge;
+
+  if (bucketOrder && !(estimated_total > 0)) {
+    throw {
+      status: 400,
+      message: "Bucket order is missing a locked pack price",
+    };
+  }
 
   await sql.query(
     `UPDATE orders SET base_price_per_kg=$1, extra_price_per_kg=$2, flat_fee=$3,
@@ -472,15 +481,17 @@ export const finalizeOrderService = async ({ order_id, user_id }) => {
      WHERE id=$6`,
     [
       base_price_per_kg,
-      extra_price_per_kg,
-      flat_fee,
-      peak_charge,
+      bucketOrder ? 0 : extra_price_per_kg,
+      bucketOrder ? 0 : flat_fee,
+      bucketOrder ? 0 : peak_charge,
       estimated_total,
       order_id,
     ],
   );
 
-  await refreshAppliedCouponDiscount(sql, order_id, user_id);
+  if (!bucketOrder) {
+    await refreshAppliedCouponDiscount(sql, order_id, user_id);
+  }
 
   const received = orderReceivedTemplate({ orderId: order_id });
   await createNotificationsBatch([
@@ -505,6 +516,8 @@ export const finalizeOrderService = async ({ order_id, user_id }) => {
     estimated_total,
     timestamps,
     booked_at: timestamps.booked_at,
+    is_bucket_order: bucketOrder,
+    coupons_allowed: !bucketOrder,
   };
 };
 
@@ -688,10 +701,19 @@ export const completeOrderService = async ({
   }
 };
 
+const assertNotBucketCouponOrder = (order) => {
+  if (order?.bucket_id) {
+    throw {
+      status: 400,
+      message: "Coupons are not available on bucket orders",
+    };
+  }
+};
+
 const loadOrderForCouponMutation = async (client, orderId, userId) => {
   const { rows } = await client.query(
     `SELECT o.id, o.user_id, o.status, o.payment_status, o.service_id, o.address_id,
-            o.applied_coupon_id, o.applied_referral_code_id, o.auto_coupon_dismissed,
+            o.bucket_id, o.applied_coupon_id, o.applied_referral_code_id, o.auto_coupon_dismissed,
             o.estimated_weight_min, o.estimated_weight_max, o.actual_weight,
             o.estimated_total, o.final_total, o.amount_paid, o.discount_price,
             o.base_price_per_kg, o.extra_price_per_kg, o.flat_fee, o.peak_extra_charge,
@@ -1153,6 +1175,7 @@ export const applyCouponService = async ({
     await client.query("BEGIN");
 
     const order = await loadOrderForCouponMutation(client, order_id, user_id);
+    assertNotBucketCouponOrder(order);
     const { isPostWeigh } = assertCouponMutable(order);
 
     const completedCount = await getCompletedOrderCount(
@@ -1247,6 +1270,7 @@ export const applyReferralService = async ({
     await client.query("BEGIN");
 
     const order = await loadOrderForCouponMutation(client, order_id, user_id);
+    assertNotBucketCouponOrder(order);
     const { isPostWeigh } = assertCouponMutable(order);
 
     const raw =
@@ -1317,6 +1341,7 @@ export const removeCouponService = async ({ order_id, user_id }) => {
     await client.query("BEGIN");
 
     const order = await loadOrderForCouponMutation(client, order_id, user_id);
+    assertNotBucketCouponOrder(order);
     const { isPostWeigh } = assertCouponMutable(order);
 
     if (!order.applied_coupon_id) {
