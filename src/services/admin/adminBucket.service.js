@@ -1,5 +1,6 @@
 import sql from "../../config/db.js";
 import { deleteFile } from "../../utils/file.service.js";
+import { seedZonePricesForBucket } from "../common/bucketZonePrice.service.js";
 
 const parseBoolean = (value, fallback = true) => {
   if (value === undefined || value === null || value === "") return fallback;
@@ -129,29 +130,44 @@ export const createBucket = async (body, imagePath) => {
 
   await assertUniqueClothesCount(clothesCount, serviceId);
 
-  const { rows } = await sql.query(
-    `
-    INSERT INTO buckets (
-      name, clothes_count, price, compare_at_price, image,
-      description, sort_order, status, service_id
-    )
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-    RETURNING *
-    `,
-    [
-      name,
-      clothesCount,
+  const client = await sql.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query(
+      `
+      INSERT INTO buckets (
+        name, clothes_count, price, compare_at_price, image,
+        description, sort_order, status, service_id
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      RETURNING *
+      `,
+      [
+        name,
+        clothesCount,
+        price,
+        compareAtPrice,
+        imagePath,
+        description,
+        sortOrder,
+        status,
+        serviceId,
+      ],
+    );
+    await seedZonePricesForBucket(
+      client,
+      rows[0].id,
       price,
       compareAtPrice,
-      imagePath,
-      description,
-      sortOrder,
-      status,
-      serviceId,
-    ],
-  );
-
-  return rows[0];
+    );
+    await client.query("COMMIT");
+    return rows[0];
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 };
 
 export const updateBucket = async (id, body, imagePath) => {
@@ -209,37 +225,81 @@ export const updateBucket = async (id, body, imagePath) => {
 
   await assertUniqueClothesCount(clothesCount, serviceId, Number(id));
 
-  const { rows } = await sql.query(
-    `
-    UPDATE buckets
-    SET name = $1,
-        clothes_count = $2,
-        price = $3,
-        compare_at_price = $4,
-        image = $5,
-        description = $6,
-        sort_order = $7,
-        status = $8,
-        service_id = $9,
-        updated_at = CURRENT_TIMESTAMP
-    WHERE id = $10
-    RETURNING *
-    `,
-    [
-      name,
-      clothesCount,
-      price,
-      compareAtPrice,
-      resolvedImage,
-      description,
-      sortOrder,
-      status,
-      serviceId,
-      id,
-    ],
-  );
+  const oldPrice = Number(existing.price);
+  const oldCompareAt =
+    existing.compare_at_price == null
+      ? null
+      : Number(existing.compare_at_price);
+  const priceChanged =
+    price !== oldPrice ||
+    (compareAtPrice == null && oldCompareAt != null) ||
+    (compareAtPrice != null && oldCompareAt == null) ||
+    (compareAtPrice != null &&
+      oldCompareAt != null &&
+      compareAtPrice !== oldCompareAt);
 
-  return rows[0];
+  const client = await sql.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query(
+      `
+      UPDATE buckets
+      SET name = $1,
+          clothes_count = $2,
+          price = $3,
+          compare_at_price = $4,
+          image = $5,
+          description = $6,
+          sort_order = $7,
+          status = $8,
+          service_id = $9,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = $10
+      RETURNING *
+      `,
+      [
+        name,
+        clothesCount,
+        price,
+        compareAtPrice,
+        resolvedImage,
+        description,
+        sortOrder,
+        status,
+        serviceId,
+        id,
+      ],
+    );
+
+    // Keep zone rows in sync when the bucket default price changes, so
+    // customer-facing COALESCE(zone, default) actually reflects the edit.
+    // Zones that were already customized away from the old default are left alone.
+    if (priceChanged) {
+      await client.query(
+        `
+        UPDATE bucket_zone_prices
+        SET price = $1,
+            compare_at_price = $2,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE bucket_id = $3
+          AND price = $4
+          AND (
+            ($5::numeric IS NULL AND compare_at_price IS NULL)
+            OR compare_at_price IS NOT DISTINCT FROM $5::numeric
+          )
+        `,
+        [price, compareAtPrice, id, oldPrice, oldCompareAt],
+      );
+    }
+
+    await client.query("COMMIT");
+    return rows[0];
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 };
 
 export const deleteBucket = async (id) => {

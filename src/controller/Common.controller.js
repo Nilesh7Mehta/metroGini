@@ -6,7 +6,7 @@ import { listActiveKnowAboutUs } from "../services/admin/adminKnowAboutUs.servic
 import { listActiveHowWeWork } from "../services/admin/adminHowWeWork.service.js";
 import { listActiveFaqs } from "../services/admin/adminFaq.service.js";
 import { listActiveClothesWeightTiers } from "../services/admin/adminClothesWeightTier.service.js";
-import { listActiveBuckets } from "../services/admin/adminBucket.service.js";
+import { listBucketsForCatalog } from "../services/common/bucketZonePrice.service.js";
 import { getTermsAndConditionsFromDb } from "../services/common/termsAndConditions.service.js";
 import { getPrivacyPolicyFromDb } from "../services/common/privacyPolicy.service.js";
 import { TERMS_AND_CONDITIONS } from "../constants/termsAndConditions.js";
@@ -176,10 +176,23 @@ export const getBuckets = async (req, res, next) => {
       });
     }
 
-    const rows = await listActiveBuckets({ serviceId });
+    const rows = await listBucketsForCatalog({
+      serviceId,
+      pincode: req.query.pincode,
+      pincode_group_id: req.query.pincode_group_id ?? req.query.zone_id,
+    });
+    const zoneRow = rows.find((r) => r.zone_id != null);
+
     return res.status(200).json({
       success: true,
       message: "Buckets retrieved successfully",
+      zone: zoneRow
+        ? {
+            id: Number(zoneRow.zone_id),
+            code: zoneRow.zone_code,
+            name: zoneRow.zone_name,
+          }
+        : null,
       data: rows.map((row) => {
         const imageUrl = getImageUrl(req, row.image);
         return {

@@ -97,7 +97,33 @@ export const splitGstComponents = (gstAmount, rate = 18) => {
 };
 
 export const calculateOrderPricing = (order) => {
+  const isBucket = Boolean(order?.bucket_id);
 
+  if (isBucket) {
+    const gross_total = parseFloat(Number(order.estimated_total || 0).toFixed(2));
+    const avg_weight =
+      (Number(order.estimated_weight_min) + Number(order.estimated_weight_max)) /
+      2;
+    const { gst, final_total } = applyGst(gross_total);
+
+    return {
+      avg_weight,
+      service_charge: gross_total,
+      type_extra: 0,
+      flat_fee: 0,
+      peak_charge: 0,
+      gross_total,
+      bucket_price: gross_total,
+      discount: 0,
+      gst,
+      final_total,
+      advance_payment: 0,
+      remaining_payment: final_total,
+      base_price_per_kg: order.base_price_per_kg,
+      is_bucket_order: true,
+    };
+  }
+ 
   // 🧮 Weight calculation
   const avg_weight =
     (Number(order.estimated_weight_min) +
@@ -135,5 +161,6 @@ export const calculateOrderPricing = (order) => {
     advance_payment,
     remaining_payment,
     base_price_per_kg: order.base_price_per_kg,
+    is_bucket_order: false,
   };
 };

@@ -118,7 +118,13 @@ export const updateOrderInstructions = async (req, res, next) => {
 
 export const finalizeOrder = async (req, res, next) => {
   try {
-    const { estimated_total, timestamps, booked_at } = await finalizeOrderService({
+    const {
+      estimated_total,
+      timestamps,
+      booked_at,
+      is_bucket_order,
+      coupons_allowed,
+    } = await finalizeOrderService({
       order_id: req.params.id,
       user_id: req.user.id,
     });
@@ -127,7 +133,9 @@ export const finalizeOrder = async (req, res, next) => {
       .json({
         message: "Order finalized successfully",
         order_id: req.params.id,
-        estimated_total: estimated_total.toFixed(2),
+        estimated_total: Number(estimated_total).toFixed(2),
+        is_bucket_order: Boolean(is_bucket_order),
+        coupons_allowed: coupons_allowed !== false,
         timestamps,
         booked_at,
       });
@@ -138,18 +146,26 @@ export const finalizeOrder = async (req, res, next) => {
 
 export const completeOrderSetup = async (req, res, next) => {
   try {
-    const { estimated_total, delivery_date, timestamps, booked_at } =
-      await completeOrderService({
-        order_id: req.params.id,
-        user_id: req.user.id,
-        ...req.body,
-      });
+    const {
+      estimated_total,
+      delivery_date,
+      timestamps,
+      booked_at,
+      is_bucket_order,
+      coupons_allowed,
+    } = await completeOrderService({
+      order_id: req.params.id,
+      user_id: req.user.id,
+      ...req.body,
+    });
 
     return res.status(200).json({
       message: "Order completed successfully",
       order_id: req.params.id,
       delivery_date,
-      estimated_total: estimated_total.toFixed(2),
+      estimated_total: Number(estimated_total).toFixed(2),
+      is_bucket_order: Boolean(is_bucket_order),
+      coupons_allowed: coupons_allowed !== false,
       timestamps,
       booked_at,
     });
@@ -164,10 +180,28 @@ export const reviewOrder = async (req, res, next) => {
       order_id: req.params.id,
       user_id: req.user.id,
     });
+    const isBucketOrder = Boolean(pricing.is_bucket_order || order.bucket_id);
     return res.status(200).json({
       order_id: req.params.id,
+      is_bucket_order: isBucketOrder,
+      coupons_allowed: !isBucketOrder,
+      bucket: isBucketOrder
+        ? {
+            id: order.bucket_id != null ? Number(order.bucket_id) : null,
+            name: order.bucket_name,
+            clothes_count:
+              order.bucket_clothes_count != null
+                ? Number(order.bucket_clothes_count)
+                : Number(order.clothes_count),
+            price:
+              order.bucket_price != null
+                ? Number(order.bucket_price)
+                : Number(order.estimated_total || 0),
+          }
+        : null,
       service_details: {
         service_id: order.service_id != null ? Number(order.service_id) : null,
+        service_code: order.service_code || null,
         service_name: order.service_name,
         service_type: order.service_type_name,
         clothes_count: order.clothes_count,
@@ -184,24 +218,38 @@ export const reviewOrder = async (req, res, next) => {
         },
       },
       address: order.full_address,
-      pricing_breakdown: {
-        flat_fee: pricing.flat_fee.toFixed(2),
-        service_charge: pricing.service_charge.toFixed(2),
-        peak_charge: pricing.peak_charge.toFixed(2),
-        coupon: order.coupon_code
-          ? {
-              coupon_code: order.coupon_code,
-              discount_type: order.discount_type,
-              discount_value: order.discount_value,
-            }
-          : null,
-        discount: pricing.discount.toFixed(2),
-        advance_payment: "0.00",
-        remaining_payment: pricing.final_total.toFixed(2),
-        total_payable_now: "0.00",
-        approx_total: pricing.final_total.toFixed(2),
-        base_price_per_kg: pricing.base_price_per_kg,
-      },
+      pricing_breakdown: isBucketOrder
+        ? {
+            bucket_price: Number(
+              pricing.bucket_price || pricing.gross_total,
+            ).toFixed(2),
+            subtotal_before_gst: Number(pricing.gross_total).toFixed(2),
+            gst: Number(pricing.gst || 0).toFixed(2),
+            discount: "0.00",
+            coupon: null,
+            advance_payment: "0.00",
+            remaining_payment: pricing.final_total.toFixed(2),
+            total_payable_now: "0.00",
+            approx_total: pricing.final_total.toFixed(2),
+          }
+        : {
+            flat_fee: pricing.flat_fee.toFixed(2),
+            service_charge: pricing.service_charge.toFixed(2),
+            peak_charge: pricing.peak_charge.toFixed(2),
+            coupon: order.coupon_code
+              ? {
+                  coupon_code: order.coupon_code,
+                  discount_type: order.discount_type,
+                  discount_value: order.discount_value,
+                }
+              : null,
+            discount: pricing.discount.toFixed(2),
+            advance_payment: "0.00",
+            remaining_payment: pricing.final_total.toFixed(2),
+            total_payable_now: "0.00",
+            approx_total: pricing.final_total.toFixed(2),
+            base_price_per_kg: pricing.base_price_per_kg,
+          },
     });
   } catch (error) {
     handleError(error, res, next);

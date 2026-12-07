@@ -5,6 +5,10 @@ import {
   listBuckets,
   updateBucket,
 } from "../../services/admin/adminBucket.service.js";
+import {
+  getBucketZonePrices,
+  upsertBucketZonePrices,
+} from "../../services/common/bucketZonePrice.service.js";
 import { getImageUrl } from "../../utils/getImageUrl.js";
 
 const toResponse = (req, row) => {
@@ -92,6 +96,46 @@ export const deleteBucketById = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       message: "Bucket deleted successfully",
+    });
+  } catch (err) {
+    handleError(res, err, next);
+  }
+};
+
+export const getBucketZonePricesById = async (req, res, next) => {
+  try {
+    const data = await getBucketZonePrices(req.params.id);
+    return res.status(200).json({
+      success: true,
+      message: "Bucket zone prices retrieved successfully",
+      data,
+    });
+  } catch (err) {
+    handleError(res, err, next);
+  }
+};
+
+export const addBucketZonePrices = async (req, res, next) => {
+  try {
+    const bucketId = req.params.id ?? req.body?.bucket_id;
+    const data = await upsertBucketZonePrices(bucketId, req.body);
+    return res.status(201).json({
+      success: true,
+      message: "Bucket zone prices added successfully",
+      data,
+    });
+  } catch (err) {
+    handleError(res, err, next);
+  }
+};
+
+export const updateBucketZonePricesById = async (req, res, next) => {
+  try {
+    const data = await upsertBucketZonePrices(req.params.id, req.body);
+    return res.status(200).json({
+      success: true,
+      message: "Bucket zone prices updated successfully",
+      data,
     });
   } catch (err) {
     handleError(res, err, next);

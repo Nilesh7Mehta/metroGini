@@ -1629,7 +1629,9 @@ export const getOrderDetailsService = async (vendor_id, order_id) => {
 
 export const confirmClothesService = async (vendor_id, order_id, actual_clothes) => {
   const orderCheck = await sql.query(
-    `SELECT id, status FROM orders WHERE id = $1 AND vendor_id = $2`,
+    `SELECT id, status, bucket_id, clothes_count
+     FROM orders
+     WHERE id = $1 AND vendor_id = $2`,
     [order_id, vendor_id]
   );
 
@@ -1637,11 +1639,26 @@ export const confirmClothesService = async (vendor_id, order_id, actual_clothes)
     throw { status: 404, message: 'Order not found or does not belong to this vendor' };
   }
 
-  if (orderCheck.rows[0].status !== 'in_process') {
+  const order = orderCheck.rows[0];
+
+  if (order.status !== 'in_process') {
     throw { status: 400, message: 'Clothes can only be confirmed when order status is in_process' };
   }
 
   const actual_clothes_count = parseInt(actual_clothes, 10);
+  if (!Number.isInteger(actual_clothes_count) || actual_clothes_count <= 0) {
+    throw { status: 400, message: 'actual_clothes must be a positive integer' };
+  }
+
+  if (
+    order.bucket_id != null &&
+    Number(order.clothes_count) !== actual_clothes_count
+  ) {
+    throw {
+      status: 400,
+      message: `Bucket order clothes count must be ${Number(order.clothes_count)}`,
+    };
+  }
 
   await sql.query(
     `UPDATE orders SET actual_clothes_count = $1, updated_at = NOW() WHERE id = $2`,
@@ -1666,7 +1683,7 @@ export const confirmWeightService = async (vendor_id, order_id, payload) => {
   } = payload;
 
   const orderCheck = await sql.query(
-    `SELECT o.id, o.status, o.base_price_per_kg, o.extra_price_per_kg, o.flat_fee,
+    `SELECT o.id, o.status, o.bucket_id, o.base_price_per_kg, o.extra_price_per_kg, o.flat_fee,
             o.peak_extra_charge, o.applied_coupon_id,
             o.estimated_weight_min, o.estimated_weight_max, o.estimated_total,
             o.amount_paid, c.discount_type, c.discount_value, c.minimum_amount_value,
@@ -1731,11 +1748,15 @@ export const confirmWeightService = async (vendor_id, order_id, payload) => {
   const weight_min = Number(order.estimated_weight_min);
   const weight_max = Number(order.estimated_weight_max);
   const within_range = weight <= weight_max;
+  const isBucketOrder = order.bucket_id != null;
 
   let extra_weight_charge = 0;
   let pricing_note;
 
-  if (within_range) {
+  if (isBucketOrder) {
+    // Customer bill stays flat; vendor payout still uses actual kg below.
+    pricing_note = 'bucket_flat_price';
+  } else if (within_range) {
     pricing_note = 'within_estimate';
   } else {
     const extra_kg = weight - weight_max;

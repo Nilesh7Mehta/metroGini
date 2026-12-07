@@ -820,7 +820,60 @@
                 "order"
               ]
             },
-            "description": "Creates/updates a draft. Clothes count must be 10–25. Uses the user’s selected default address. Saves {{orderId}} on success."
+            "description": "Wash by Kilo draft. Body: service_id=1 + clothes_count. Saves {{orderId}} on success."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const json = pm.response.json();",
+                  "  const id = json.id || (json.data && json.data.id);",
+                  "  if (id) pm.collectionVariables.set(\"orderId\", String(id));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1b. Create Order (Draft) - Wash by Bucket",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"service_id\": 3,\r\n    \"bucket_id\": 2\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}api/user/order",
+              "host": [
+                "{{baseUrl}}api"
+              ],
+              "path": [
+                "user",
+                "order"
+              ]
+            },
+            "description": "ONLY bucket draft API for now. Body: service_id=3 + bucket_id. Locks clothes_count + estimated_total from bucket. Pricing/coupon/vendor guards not added yet."
           },
           "response": [],
           "event": [
@@ -1043,7 +1096,7 @@
                 "complete-order"
               ]
             },
-            "description": "One-shot: service type + pickup + auto delivery (+3 days) + finalize. Preferred over steps 2–4 + Finalize."
+            "description": "Schedule + lock pricing. For Wash by Bucket: keeps locked estimated_total (no kg rewrite), returns is_bucket_order/coupons_allowed. Use service_type_id belonging to service 3 for bucket orders. Body needs service_type_id, pickup_date, pickup_slot_id, next_delivery_date."
           },
           "response": []
         },
@@ -1074,7 +1127,7 @@
                 "finalize"
               ]
             },
-            "description": "Use only if you set service type, pickup, and delivery yourself instead of Complete Order."
+            "description": "Use only if you set service type, pickup, and delivery yourself instead of Complete Order. Bucket orders keep locked estimated_total (no kg rewrite)."
           },
           "response": []
         },
@@ -1093,7 +1146,7 @@
             },
             "method": "GET",
             "header": [],
-            "description": "Auto-applies loyalty coupon on estimate from coupons table (`auto_apply_loyalty=true`): percentage for 1st-2nd completed orders, per_kg for 3rd+. Skips if user dismissed on this draft.",
+            "description": "Review draft. Kilo: may auto-apply loyalty coupon. Bucket: no loyalty/coupons; returns is_bucket_order, bucket info, and pricing_breakdown with bucket_price + GST (approx_total = price + 18% GST).",
             "url": {
               "raw": "{{baseUrl}}api/user/order/{{orderId}}/review",
               "host": [
@@ -1124,7 +1177,7 @@
             },
             "method": "POST",
             "header": [],
-            "description": "NO → promo path. POST applyCoupon (coupons only). Clears referral if present. Use 8c for friend referral codes.",
+            "description": "NO → promo path. POST applyCoupon (coupons only). Clears referral if present. Use 8c for friend referral codes. Blocked on Wash by Bucket orders (400).",
             "body": {
               "mode": "raw",
               "raw": "{\r\n  \"coupon_code\": \"FIRSTORDER\"\r\n}",
@@ -1204,7 +1257,7 @@
             },
             "method": "POST",
             "header": [],
-            "description": "YES → referral path. POST applyReferral { referral_code }. Looks up referral_codes only. Clears promo. % from REFERRAL_CODE_TEMPLATE.",
+            "description": "YES → referral path. POST applyReferral { referral_code }. Looks up referral_codes only. Clears promo. % from REFERRAL_CODE_TEMPLATE. Blocked on Wash by Bucket orders (400).",
             "body": {
               "mode": "raw",
               "raw": "{\r\n  \"referral_code\": \"{{referralCode}}\"\r\n}",

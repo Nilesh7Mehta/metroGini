@@ -1,5 +1,6 @@
 import sql from "../../config/db.js";
 import { seedZonePricesForPincodeGroup } from "./serviceZonePrice.service.js";
+import { seedBucketZonePricesForPincodeGroup } from "./bucketZonePrice.service.js";
 
 const VALID_STATUSES = ["ACTIVE", "INACTIVE"];
 
@@ -52,6 +53,7 @@ export const createPincodeGroup = async (body) => {
       [group_code.trim(), name.trim(), validatedCityId, validateStatus(status)],
     );
     await seedZonePricesForPincodeGroup(client, rows[0].id);
+    await seedBucketZonePricesForPincodeGroup(client, rows[0].id);
     await client.query("COMMIT");
     return rows[0];
   } catch (error) {

@@ -27,18 +27,92 @@ import {
   fetchAddressSnapshotById,
   syncOrderAddressSnapshot,
 } from "../../utils/orderAddressSnapshot.util.js";
+import {
+  getServiceById,
+  isWashByBucketService,
+} from "../../utils/serviceMode.util.js";
 
 export const createDraftOrderService = async ({
   user_id,
   service_id,
   clothes_count,
+  bucket_id,
 }) => {
   const client = await sql.connect();
   try {
     await client.query("BEGIN");
 
+    const serviceId = Number(service_id);
+    if (!Number.isInteger(serviceId) || serviceId <= 0) {
+      throw { status: 400, message: "service_id is required" };
+    }
+
+    const service = await getServiceById(serviceId, client);
+    if (!service || service.is_active === false) {
+      throw { status: 400, message: "Invalid or inactive service" };
+    }
+
+    const bucketMode = await isWashByBucketService(serviceId, client);
+
+    let resolvedClothesCount;
+    let resolvedBucketId = null;
+    let estimatedTotal = null;
+    let isBucketOrder = false;
+
+    if (bucketMode) {
+      const bucketId = Number(bucket_id);
+      if (!Number.isInteger(bucketId) || bucketId <= 0) {
+        throw {
+          status: 400,
+          message: "bucket_id is required for Wash by Bucket",
+        };
+      }
+
+      const bucketResult = await client.query(
+        `SELECT id, clothes_count, price, service_id, status
+         FROM buckets
+         WHERE id = $1`,
+        [bucketId],
+      );
+      const bucket = bucketResult.rows[0];
+      if (!bucket || bucket.status !== true) {
+        throw { status: 400, message: "Invalid or inactive bucket" };
+      }
+      if (
+        bucket.service_id != null &&
+        Number(bucket.service_id) !== serviceId
+      ) {
+        throw {
+          status: 400,
+          message: "Bucket does not belong to the selected service",
+        };
+      }
+
+      resolvedBucketId = Number(bucket.id);
+      resolvedClothesCount = Number(bucket.clothes_count);
+      estimatedTotal = Number(bucket.price);
+      isBucketOrder = true;
+    } else {
+      if (bucket_id != null && String(bucket_id).trim() !== "") {
+        throw {
+          status: 400,
+          message: "bucket_id is only allowed for Wash by Bucket",
+        };
+      }
+      resolvedClothesCount = Number(clothes_count);
+      if (!Number.isInteger(resolvedClothesCount) || resolvedClothesCount <= 0) {
+        throw {
+          status: 400,
+          message: "clothes_count must be a positive integer",
+        };
+      }
+    }
+
     const { min: min_weight, max: max_weight } =
-      await getEstimatedWeightRangeFromClothesCount(clothes_count, client);
+      await getEstimatedWeightRangeFromClothesCount(
+        resolvedClothesCount,
+        client,
+      );
 
     const addressResult = await client.query(
       `SELECT id, pincode, address_type, complete_address, floor, landmark,
@@ -70,34 +144,51 @@ export const createDraftOrderService = async ({
     let orderId;
     if (existingDraft.rows.length > 0) {
       const updateResult = await client.query(
-        `UPDATE orders SET service_id=$1, clothes_count=$2, estimated_weight_min=$3,
-         estimated_weight_max=$4, address_id=$5, address_snapshot=$6::jsonb, updated_at=NOW()
-         WHERE id=$7 RETURNING id`,
+        `UPDATE orders
+         SET service_id=$1,
+             clothes_count=$2,
+             estimated_weight_min=$3,
+             estimated_weight_max=$4,
+             address_id=$5,
+             address_snapshot=$6::jsonb,
+             bucket_id=$7,
+             estimated_total=$8,
+             updated_at=NOW()
+         WHERE id=$9
+         RETURNING id`,
         [
-          service_id,
-          clothes_count,
+          serviceId,
+          resolvedClothesCount,
           min_weight,
           max_weight,
           addressId,
           snapshotJson,
+          resolvedBucketId,
+          estimatedTotal,
           existingDraft.rows[0].id,
         ],
       );
       orderId = updateResult.rows[0].id;
     } else {
       const insertResult = await client.query(
-        `INSERT INTO orders (user_id, service_id, clothes_count, estimated_weight_min,
-         estimated_weight_max, address_id, address_snapshot, status, order_code)
-         VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,'draft',$8) RETURNING id`,
+        `INSERT INTO orders (
+           user_id, service_id, clothes_count, estimated_weight_min,
+           estimated_weight_max, address_id, address_snapshot, status, order_code,
+           bucket_id, estimated_total
+         )
+         VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,'draft',$8,$9,$10)
+         RETURNING id`,
         [
           user_id,
-          service_id,
-          clothes_count,
+          serviceId,
+          resolvedClothesCount,
           min_weight,
           max_weight,
           addressId,
           snapshotJson,
           order_code,
+          resolvedBucketId,
+          estimatedTotal,
         ],
       );
       orderId = insertResult.rows[0].id;
@@ -106,9 +197,16 @@ export const createDraftOrderService = async ({
     await client.query("COMMIT");
     return {
       id: orderId,
-      order_id : order_code,
+      order_id: order_code,
+      service_id: serviceId,
+      service_code: service.code || null,
+      bucket_id: resolvedBucketId,
+      clothes_count: resolvedClothesCount,
       estimated_weight_min: min_weight,
       estimated_weight_max: max_weight,
+      estimated_total: estimatedTotal,
+      is_bucket_order: isBucketOrder,
+      coupons_allowed: !isBucketOrder,
     };
   } catch (error) {
     await client.query("ROLLBACK");
@@ -362,11 +460,20 @@ export const finalizeOrderService = async ({ order_id, user_id }) => {
     (Number(order.estimated_weight_min) + Number(order.estimated_weight_max)) /
     2;
   const peak_charge = order.is_peak ? Number(order.peak_extra_charge) : 0;
-  const estimated_total =
-    avg_weight * base_price_per_kg +
-    avg_weight * extra_price_per_kg +
-    flat_fee +
-    peak_charge;
+  const bucketOrder = Boolean(order.bucket_id);
+  const estimated_total = bucketOrder
+    ? Number(order.estimated_total)
+    : avg_weight * base_price_per_kg +
+      avg_weight * extra_price_per_kg +
+      flat_fee +
+      peak_charge;
+
+  if (bucketOrder && !(estimated_total > 0)) {
+    throw {
+      status: 400,
+      message: "Bucket order is missing a locked pack price",
+    };
+  }
 
   await sql.query(
     `UPDATE orders SET base_price_per_kg=$1, extra_price_per_kg=$2, flat_fee=$3,
@@ -374,15 +481,17 @@ export const finalizeOrderService = async ({ order_id, user_id }) => {
      WHERE id=$6`,
     [
       base_price_per_kg,
-      extra_price_per_kg,
-      flat_fee,
-      peak_charge,
+      bucketOrder ? 0 : extra_price_per_kg,
+      bucketOrder ? 0 : flat_fee,
+      bucketOrder ? 0 : peak_charge,
       estimated_total,
       order_id,
     ],
   );
 
-  await refreshAppliedCouponDiscount(sql, order_id, user_id);
+  if (!bucketOrder) {
+    await refreshAppliedCouponDiscount(sql, order_id, user_id);
+  }
 
   const received = orderReceivedTemplate({ orderId: order_id });
   await createNotificationsBatch([
@@ -407,6 +516,8 @@ export const finalizeOrderService = async ({ order_id, user_id }) => {
     estimated_total,
     timestamps,
     booked_at: timestamps.booked_at,
+    is_bucket_order: bucketOrder,
+    coupons_allowed: !bucketOrder,
   };
 };
 
@@ -457,18 +568,24 @@ export const completeOrderService = async ({
     await assertPickupSlotAvailable(pickup_date, pickup_slot_id, order_id);
 
     const orderResult = await client.query(
-      `SELECT o.id, o.service_id, o.address_id, o.estimated_weight_min, o.estimated_weight_max,
+      `SELECT o.id, o.service_id, o.address_id, o.bucket_id, o.estimated_total,
+              o.estimated_weight_min, o.estimated_weight_max,
               st.extra_price_per_kg, st.flat_fee, st.delivery_hours
        FROM orders o
        JOIN services s ON o.service_id = s.id
-       JOIN service_types st ON st.id = $3
+       JOIN service_types st
+         ON st.id = $3 AND st.service_id = o.service_id AND st.is_active = TRUE
        WHERE o.id=$1 AND o.user_id=$2 AND o.status='draft'
        FOR UPDATE`,
       [order_id, user_id, service_type_id],
     );
 
     if (orderResult.rows.length === 0)
-      throw { status: 404, message: "Draft order not found or cannot be updated" };
+      throw {
+        status: 404,
+        message:
+          "Draft order not found, or service_type_id is invalid for this service",
+      };
 
     const order = orderResult.rows[0];
 
@@ -514,12 +631,21 @@ export const completeOrderService = async ({
     });
     const extra_price_per_kg = Number(order.extra_price_per_kg);
     const flat_fee = Number(order.flat_fee);
+    const bucketOrder = Boolean(order.bucket_id);
 
-    const estimated_total =
-      avg_weight * base_price_per_kg +
-      avg_weight * extra_price_per_kg +
-      flat_fee +
-      peak_charge;
+    const estimated_total = bucketOrder
+      ? Number(order.estimated_total)
+      : avg_weight * base_price_per_kg +
+        avg_weight * extra_price_per_kg +
+        flat_fee +
+        peak_charge;
+
+    if (bucketOrder && !(estimated_total > 0)) {
+      throw {
+        status: 400,
+        message: "Bucket order is missing a locked pack price",
+      };
+    }
 
     await client.query(
       `UPDATE orders
@@ -544,15 +670,17 @@ export const completeOrderService = async ({
         delivery_date,
         delivery_slot_id,
         base_price_per_kg,
-        extra_price_per_kg,
-        flat_fee,
-        peak_charge,
+        bucketOrder ? 0 : extra_price_per_kg,
+        bucketOrder ? 0 : flat_fee,
+        bucketOrder ? 0 : peak_charge,
         estimated_total,
         order_id,
       ],
     );
 
-    await refreshAppliedCouponDiscount(client, order_id, user_id);
+    if (!bucketOrder) {
+      await refreshAppliedCouponDiscount(client, order_id, user_id);
+    }
 
     await client.query("COMMIT");
 
@@ -562,6 +690,8 @@ export const completeOrderService = async ({
       delivery_date,
       timestamps,
       booked_at: timestamps.booked_at,
+      is_bucket_order: bucketOrder,
+      coupons_allowed: !bucketOrder,
     };
   } catch (error) {
     await client.query("ROLLBACK");
@@ -571,10 +701,19 @@ export const completeOrderService = async ({
   }
 };
 
+const assertNotBucketCouponOrder = (order) => {
+  if (order?.bucket_id) {
+    throw {
+      status: 400,
+      message: "Coupons are not available on bucket orders",
+    };
+  }
+};
+
 const loadOrderForCouponMutation = async (client, orderId, userId) => {
   const { rows } = await client.query(
     `SELECT o.id, o.user_id, o.status, o.payment_status, o.service_id, o.address_id,
-            o.applied_coupon_id, o.applied_referral_code_id, o.auto_coupon_dismissed,
+            o.bucket_id, o.applied_coupon_id, o.applied_referral_code_id, o.auto_coupon_dismissed,
             o.estimated_weight_min, o.estimated_weight_max, o.actual_weight,
             o.estimated_total, o.final_total, o.amount_paid, o.discount_price,
             o.base_price_per_kg, o.extra_price_per_kg, o.flat_fee, o.peak_extra_charge,
@@ -912,7 +1051,7 @@ const refreshAppliedCouponDiscount = async (client, orderId, userId) => {
 
 const fetchReviewOrderRow = async (db, orderId, userId) => {
   const result = await db.query(
-    `SELECT o.*, s.name AS service_name,
+    `SELECT o.*, s.name AS service_name, s.code AS service_code,
             st.name AS service_type_name, st.extra_price_per_kg, st.flat_fee,
             pickup_slot.start_time AS pickup_start, pickup_slot.end_time AS pickup_end,
             TO_CHAR(o.pickup_date, 'YYYY-MM-DD') AS pickup_date,
@@ -926,7 +1065,10 @@ const fetchReviewOrderRow = async (db, orderId, userId) => {
             c.id AS coupon_id,
             COALESCE(rc.code, c.coupon_code) AS coupon_code,
             c.discount_type, c.discount_value,
-            c.minimum_amount_value, c.maximum_amount_value
+            c.minimum_amount_value, c.maximum_amount_value,
+            b.name AS bucket_name,
+            b.clothes_count AS bucket_clothes_count,
+            b.price AS bucket_price
      FROM orders o
      JOIN services s ON o.service_id = s.id
      JOIN service_types st ON o.service_type_id = st.id
@@ -936,6 +1078,7 @@ const fetchReviewOrderRow = async (db, orderId, userId) => {
      LEFT JOIN time_slots ts ON o.pickup_slot_id = ts.id
      LEFT JOIN coupons c ON o.applied_coupon_id = c.id
      LEFT JOIN referral_codes rc ON rc.id = o.applied_referral_code_id
+     LEFT JOIN buckets b ON b.id = o.bucket_id
      WHERE o.id=$1 AND o.user_id=$2 AND o.status='draft'`,
     [orderId, userId],
   );
@@ -950,7 +1093,13 @@ export const reviewOrderService = async ({ order_id, user_id }) => {
     let order = await fetchReviewOrderRow(client, order_id, user_id);
     if (!order) throw { status: 404, message: "Created order not found" };
 
-    if (!order.applied_coupon_id && !order.auto_coupon_dismissed) {
+    const bucketOrder = Boolean(order.bucket_id);
+
+    if (
+      !bucketOrder &&
+      !order.applied_coupon_id &&
+      !order.auto_coupon_dismissed
+    ) {
       const completedCount = await getCompletedOrderCount(
         client,
         user_id,
@@ -985,7 +1134,7 @@ export const reviewOrderService = async ({ order_id, user_id }) => {
       }
     }
 
-    if (order.applied_coupon_id) {
+    if (!bucketOrder && order.applied_coupon_id) {
       const discount = await refreshAppliedCouponDiscount(
         client,
         order.id,
@@ -1026,6 +1175,7 @@ export const applyCouponService = async ({
     await client.query("BEGIN");
 
     const order = await loadOrderForCouponMutation(client, order_id, user_id);
+    assertNotBucketCouponOrder(order);
     const { isPostWeigh } = assertCouponMutable(order);
 
     const completedCount = await getCompletedOrderCount(
@@ -1120,6 +1270,7 @@ export const applyReferralService = async ({
     await client.query("BEGIN");
 
     const order = await loadOrderForCouponMutation(client, order_id, user_id);
+    assertNotBucketCouponOrder(order);
     const { isPostWeigh } = assertCouponMutable(order);
 
     const raw =
@@ -1194,6 +1345,7 @@ export const removeCouponService = async ({ order_id, user_id }) => {
     await client.query("BEGIN");
 
     const order = await loadOrderForCouponMutation(client, order_id, user_id);
+    assertNotBucketCouponOrder(order);
     const { isPostWeigh } = assertCouponMutable(order);
 
     if (order.applied_referral_code_id) {

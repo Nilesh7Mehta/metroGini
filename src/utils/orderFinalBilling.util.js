@@ -2,6 +2,11 @@ import { applyCouponDiscount, applyGst, isFullOffCoupon } from './price.util.js'
 
 /** User bill after vendor confirms weight: actual kg × zone rate per kg. */
 const resolveGrossBaseTotal = (order, actualWeight) => {
+  // Wash by Bucket: keep locked pack price for customer bill.
+  if (order?.bucket_id) {
+    return parseFloat(Number(order.estimated_total || 0).toFixed(2));
+  }
+
   const weight = Number(
     actualWeight != null && actualWeight !== ''
       ? actualWeight
