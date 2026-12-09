@@ -998,7 +998,6 @@ const persistCouponOnOrder = async (
   );
 
   await applyReferralSideEffects(client, order, liveCoupon);
-
   return {
     discount_price: discount,
     discount,
@@ -1177,18 +1176,16 @@ export const applyCouponService = async ({
     const order = await loadOrderForCouponMutation(client, order_id, user_id);
     assertNotBucketCouponOrder(order);
     const { isPostWeigh } = assertCouponMutable(order);
-
     const completedCount = await getCompletedOrderCount(
       client,
       user_id,
       order_id,
     );
-
     let coupon;
     const code =
-      coupon_code != null && String(coupon_code).trim() !== ""
-        ? String(coupon_code).trim()
-        : null;
+    coupon_code != null && String(coupon_code).trim() !== ""
+    ? String(coupon_code).trim()
+    : null;
 
     if (!code) {
       coupon = await resolveLoyaltyCoupon(client, completedCount);

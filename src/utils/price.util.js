@@ -12,10 +12,15 @@ export const isFullOffCoupon = (order = {}, grossTotal = null) => {
   const gross = Number(grossTotal);
   const minAmount = Number(order.minimum_amount_value || 0);
   const maxRaw = order.maximum_amount_value;
+  const maxAmount = Number(maxRaw);
+  // 0 / null / empty = no max (column is non-nullable; 0 means uncapped)
   const hasMax =
-    maxRaw != null && maxRaw !== '' && !Number.isNaN(Number(maxRaw));
+    maxRaw != null &&
+    maxRaw !== '' &&
+    !Number.isNaN(maxAmount) &&
+    maxAmount > 0;
   const withinMin = gross >= minAmount;
-  const withinMax = !hasMax || gross <= Number(maxRaw);
+  const withinMax = !hasMax || gross <= maxAmount;
   return withinMin && withinMax;
 };
 
@@ -37,8 +42,13 @@ export const applyCouponDiscount = (grossTotal, order = {}) => {
   const hasCoupon = order.coupon_id || order.applied_coupon_id;
   const minAmount = Number(order.minimum_amount_value || 0);
   const maxRaw = order.maximum_amount_value;
+  const maxAmount = Number(maxRaw);
+  // 0 / null / empty = no max (column is non-nullable; 0 means uncapped)
   const hasMax =
-    maxRaw != null && maxRaw !== '' && !Number.isNaN(Number(maxRaw));
+    maxRaw != null &&
+    maxRaw !== '' &&
+    !Number.isNaN(maxAmount) &&
+    maxAmount > 0;
   const withinMin = gross >= minAmount;
 
   if (hasCoupon && withinMin) {
@@ -51,8 +61,8 @@ export const applyCouponDiscount = (grossTotal, order = {}) => {
     }
 
     // maximum_amount_value = max discount in ₹, not a max bill amount
-    if (hasMax && discount > Number(maxRaw)) {
-      discount = Number(maxRaw);
+    if (hasMax && discount > maxAmount) {
+      discount = maxAmount;
     }
   }
 
