@@ -15,6 +15,7 @@ router.post('/:id/startOrderDelivery', authenticate, isRider, riderOrderControll
 router.post('/verifyPickupOtp', authenticate, isRider, verifyOtpLimiter, riderOrderController.verifyPickupOtp);
 router.post('/resendPickupOtp', authenticate, isRider, sendOtpLimiter, riderOrderController.resendPickupOtp);
 router.post('/handOverOrder', authenticate, isRider, riderOrderController.handoverToVendor);
+router.post('/updateClothesAndWeight', authenticate, isRider, riderOrderController.updateClothesAndWeight);
 router.post('/collectPayment', authenticate, isRider, riderOrderController.collectPayment);
 router.post('/:id/create-payment-order', authenticate, isRider, riderOrderController.createPaymentOrder);
 router.post('/pickupFromVendor', authenticate, isRider, riderOrderController.pickupFromVendor);
