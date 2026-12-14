@@ -589,6 +589,70 @@ export const handoverToVendorService = async (rider_id, order_id, vendor_id) => 
   };
 };
 
+/** Rider pre-fills clothes + weight; vendor confirm APIs can overwrite later. */
+export const updateClothesAndWeightService = async (
+  rider_id,
+  order_id,
+  actual_clothes_count,
+  actual_weight,
+) => {
+  const clothes = parseInt(actual_clothes_count, 10);
+  if (!Number.isInteger(clothes) || clothes <= 0) {
+    throw {
+      status: 400,
+      message: "actual_clothes_count must be a positive integer",
+    };
+  }
+
+  const weight = parseFloat(actual_weight);
+  if (!Number.isFinite(weight) || weight <= 0) {
+    throw {
+      status: 400,
+      message: "actual_weight must be a positive number",
+    };
+  }
+
+  const { rows } = await sql.query(
+    `SELECT id, status, assigned_rider_id
+     FROM orders
+     WHERE id = $1`,
+    [order_id],
+  );
+
+  if (rows.length === 0) {
+    throw { status: 404, message: "Order not found" };
+  }
+
+  const order = rows[0];
+
+  if (order.assigned_rider_id !== rider_id) {
+    throw { status: 403, message: "You are not assigned to this order" };
+  }
+
+  if (order.status !== "picked_up") {
+    throw {
+      status: 400,
+      message: "Clothes and weight can only be set when order status is picked_up",
+    };
+  }
+
+  await sql.query(
+    `UPDATE orders
+     SET actual_clothes_count = $1,
+         actual_weight = $2,
+         updated_at = NOW()
+     WHERE id = $3`,
+    [clothes, weight, order_id],
+  );
+
+  return {
+    order_id: parseInt(order_id, 10),
+    actual_clothes_count: clothes,
+    actual_weight: weight,
+    status: order.status,
+  };
+};
+
 const HISTORY_PERIOD_SQL = {
   today: `(o.pickup_date = CURRENT_DATE OR o.delivery_date = CURRENT_DATE)`,
   this_week: `(

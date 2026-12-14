@@ -11,6 +11,7 @@ import { sendUserEmailSafe, sendOrderCancelledEmail } from "../common/email.serv
 import { assertPickupSlotAvailable } from "../common/timeSlotAvailability.service.js";
 import { assertPickupDateBookable } from "../common/bookingWindow.service.js";
 import { resolveBasePricePerKg } from "../common/serviceZonePrice.service.js";
+import { resolveBucketPrice } from "../common/bucketZonePrice.service.js";
 import { assertPincodeServiceable } from "../common/pincode.service.js";
 import { SMS_TEMPLATE_KEYS } from "../../utils/smsTemplates.js";
 import { orderReceivedTemplate, formatOrderDisplayId } from "../../utils/userNotificationTemplates.js";
@@ -59,61 +60,6 @@ export const createDraftOrderService = async ({
     let estimatedTotal = null;
     let isBucketOrder = false;
 
-    if (bucketMode) {
-      const bucketId = Number(bucket_id);
-      if (!Number.isInteger(bucketId) || bucketId <= 0) {
-        throw {
-          status: 400,
-          message: "bucket_id is required for Wash by Bucket",
-        };
-      }
-
-      const bucketResult = await client.query(
-        `SELECT id, clothes_count, price, service_id, status
-         FROM buckets
-         WHERE id = $1`,
-        [bucketId],
-      );
-      const bucket = bucketResult.rows[0];
-      if (!bucket || bucket.status !== true) {
-        throw { status: 400, message: "Invalid or inactive bucket" };
-      }
-      if (
-        bucket.service_id != null &&
-        Number(bucket.service_id) !== serviceId
-      ) {
-        throw {
-          status: 400,
-          message: "Bucket does not belong to the selected service",
-        };
-      }
-
-      resolvedBucketId = Number(bucket.id);
-      resolvedClothesCount = Number(bucket.clothes_count);
-      estimatedTotal = Number(bucket.price);
-      isBucketOrder = true;
-    } else {
-      if (bucket_id != null && String(bucket_id).trim() !== "") {
-        throw {
-          status: 400,
-          message: "bucket_id is only allowed for Wash by Bucket",
-        };
-      }
-      resolvedClothesCount = Number(clothes_count);
-      if (!Number.isInteger(resolvedClothesCount) || resolvedClothesCount <= 0) {
-        throw {
-          status: 400,
-          message: "clothes_count must be a positive integer",
-        };
-      }
-    }
-
-    const { min: min_weight, max: max_weight } =
-      await getEstimatedWeightRangeFromClothesCount(
-        resolvedClothesCount,
-        client,
-      );
-
     const addressResult = await client.query(
       `SELECT id, pincode, address_type, complete_address, floor, landmark,
               receiver_name, contact_number, latitude, longitude
@@ -133,6 +79,73 @@ export const createDraftOrderService = async ({
       throw { status: 400, message: "Please select a valid delivery address" };
     }
     const snapshotJson = JSON.stringify(addressSnapshot);
+
+    if (bucketMode) {
+      const bucketId = Number(bucket_id);
+      if (!Number.isInteger(bucketId) || bucketId <= 0) {
+        throw {
+          status: 400,
+          message: "bucket_id is required for Wash by Bucket",
+        };
+      }
+
+      const bucketResult = await client.query(
+        `SELECT id, clothes_count, service_id, status
+         FROM buckets
+         WHERE id = $1`,
+        [bucketId],
+      );
+      const bucket = bucketResult.rows[0];
+      if (!bucket || bucket.status !== true) {
+        throw { status: 400, message: "Invalid or inactive bucket" };
+      }
+      if (
+        bucket.service_id != null &&
+        Number(bucket.service_id) !== serviceId
+      ) {
+        throw {
+          status: 400,
+          message: "Bucket does not belong to the selected service",
+        };
+      }
+
+      const zonePrice = await resolveBucketPrice(client, {
+        bucketId: Number(bucket.id),
+        pincode: address.pincode,
+      });
+
+      resolvedBucketId = Number(bucket.id);
+      resolvedClothesCount = Number(bucket.clothes_count);
+      estimatedTotal = Number(zonePrice.price);
+      isBucketOrder = true;
+    } else {
+      if (bucket_id != null && String(bucket_id).trim() !== "") {
+        throw {
+          status: 400,
+          message: "bucket_id is only allowed for Wash by Bucket",
+        };
+      }
+      resolvedClothesCount = Number(clothes_count);
+      if (!Number.isInteger(resolvedClothesCount) || resolvedClothesCount <= 0) {
+        throw {
+          status: 400,
+          message: "clothes_count must be a positive integer",
+        };
+      }
+    }
+
+    // Bucket: pack clothes_count only — do not map via clothes_weight_tiers.
+    // Kilo: estimate weight range from tiers.
+    let min_weight = null;
+    let max_weight = null;
+    if (!isBucketOrder) {
+      const range = await getEstimatedWeightRangeFromClothesCount(
+        resolvedClothesCount,
+        client,
+      );
+      min_weight = range.min;
+      max_weight = range.max;
+    }
 
     const existingDraft = await client.query(
       `SELECT id FROM orders WHERE user_id = $1 AND status = 'draft' LIMIT 1`,
@@ -447,7 +460,8 @@ export const finalizeOrderService = async ({ order_id, user_id }) => {
     `SELECT pincode FROM user_address_details WHERE id = $1`,
     [order.address_id],
   );
-  await assertPincodeServiceable(addressPin.rows[0]?.pincode);
+  const pincode = addressPin.rows[0]?.pincode;
+  await assertPincodeServiceable(pincode);
 
   const base_price_per_kg = await resolveBasePricePerKg(sql, {
     serviceId: order.service_id,
@@ -461,12 +475,20 @@ export const finalizeOrderService = async ({ order_id, user_id }) => {
     2;
   const peak_charge = order.is_peak ? Number(order.peak_extra_charge) : 0;
   const bucketOrder = Boolean(order.bucket_id);
-  const estimated_total = bucketOrder
-    ? Number(order.estimated_total)
-    : avg_weight * base_price_per_kg +
+  let estimated_total;
+  if (bucketOrder) {
+    const zonePrice = await resolveBucketPrice(sql, {
+      bucketId: order.bucket_id,
+      pincode,
+    });
+    estimated_total = Number(zonePrice.price);
+  } else {
+    estimated_total =
+      avg_weight * base_price_per_kg +
       avg_weight * extra_price_per_kg +
       flat_fee +
       peak_charge;
+  }
 
   if (bucketOrder && !(estimated_total > 0)) {
     throw {
@@ -600,7 +622,8 @@ export const completeOrderService = async ({
       `SELECT pincode FROM user_address_details WHERE id = $1`,
       [order.address_id],
     );
-    await assertPincodeServiceable(addressPin.rows[0]?.pincode);
+    const pincode = addressPin.rows[0]?.pincode;
+    await assertPincodeServiceable(pincode);
 
     const pickupDateTime = new Date(
       `${pickup_date}T${slotCheck.rows[0].start_time}`,
@@ -633,12 +656,20 @@ export const completeOrderService = async ({
     const flat_fee = Number(order.flat_fee);
     const bucketOrder = Boolean(order.bucket_id);
 
-    const estimated_total = bucketOrder
-      ? Number(order.estimated_total)
-      : avg_weight * base_price_per_kg +
+    let estimated_total;
+    if (bucketOrder) {
+      const zonePrice = await resolveBucketPrice(client, {
+        bucketId: order.bucket_id,
+        pincode,
+      });
+      estimated_total = Number(zonePrice.price);
+    } else {
+      estimated_total =
+        avg_weight * base_price_per_kg +
         avg_weight * extra_price_per_kg +
         flat_fee +
         peak_charge;
+    }
 
     if (bucketOrder && !(estimated_total > 0)) {
       throw {

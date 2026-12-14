@@ -193,10 +193,11 @@ export const reviewOrder = async (req, res, next) => {
               order.bucket_clothes_count != null
                 ? Number(order.bucket_clothes_count)
                 : Number(order.clothes_count),
-            price:
-              order.bucket_price != null
-                ? Number(order.bucket_price)
-                : Number(order.estimated_total || 0),
+            price: Number(
+              order.estimated_total != null
+                ? order.estimated_total
+                : order.bucket_price || 0,
+            ),
           }
         : null,
       service_details: {

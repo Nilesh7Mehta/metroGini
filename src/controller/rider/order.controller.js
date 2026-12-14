@@ -11,6 +11,7 @@ import {
   fetchMissedPickups,
   fetchMissedDrops,
   handoverToVendorService,
+  updateClothesAndWeightService,
   collectPaymentService,
   createRiderPaymentOrderService,
   pickupFromVendorService,
@@ -181,6 +182,43 @@ export const handoverToVendor = async (req, res , next) => {
 
   } catch (error) {
     next(error);
+  }
+};
+
+export const updateClothesAndWeight = async (req, res, next) => {
+  try {
+    const rider_id = req.user.rider_id;
+    const { order_id, actual_clothes_count, actual_weight } = req.body;
+
+    if (
+      order_id == null ||
+      actual_clothes_count == null ||
+      actual_weight == null
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "order_id, actual_clothes_count and actual_weight are required",
+      });
+    }
+
+    const data = await updateClothesAndWeightService(
+      rider_id,
+      order_id,
+      actual_clothes_count,
+      actual_weight,
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "Clothes and weight updated successfully",
+      data,
+    });
+  } catch (err) {
+    if (err.status)
+      return res
+        .status(err.status)
+        .json({ success: false, message: err.message });
+    next(err);
   }
 };
 
