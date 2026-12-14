@@ -221,7 +221,46 @@
                     "user",
                     "order"
                   ]
-                }
+                },
+                "description": "Wash by Kilo draft. Body: service_id + clothes_count."
+              },
+              "response": []
+            },
+            {
+              "name": "Create Order (Draft) - Wash by Bucket",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\r\n    \"service_id\": 3,\r\n    \"bucket_id\": 2\r\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}api/user/order",
+                  "host": [
+                    "{{baseUrl}}api"
+                  ],
+                  "path": [
+                    "user",
+                    "order"
+                  ]
+                },
+                "description": "Wash by Bucket draft. Body: service_id (wash_by_bucket) + bucket_id. Locks clothes_count from pack and estimated_total from zone bucket price (address pincode). Coupons not allowed. Does not use clothes_weight_tiers."
               },
               "response": []
             },
@@ -7694,7 +7733,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}api/common/buckets?service_id=",
+              "raw": "{{baseUrl}}api/common/buckets?pincode=400612&service_id=",
               "host": [
                 "{{baseUrl}}api"
               ],
@@ -7704,13 +7743,30 @@
               ],
               "query": [
                 {
+                  "key": "pincode",
+                  "value": "400612",
+                  "description": "Recommended — resolves zone price"
+                },
+                {
                   "key": "service_id",
                   "value": "",
-                  "description": "Optional — filter by service"
+                  "description": "Optional — filter by service (e.g. Wash by Bucket)"
+                },
+                {
+                  "key": "pincode_group_id",
+                  "value": "",
+                  "description": "Optional — zone id directly",
+                  "disabled": true
+                },
+                {
+                  "key": "zone_id",
+                  "value": "",
+                  "description": "Optional alias for pincode_group_id",
+                  "disabled": true
                 }
               ]
             },
-            "description": "Public active buckets for the customer app. No auth. Optional query: service_id."
+            "description": "Public active buckets for the customer app. No auth. Pass `pincode` (or zone) to get zone prices; falls back to default pack price."
           },
           "response": []
         },
@@ -8026,6 +8082,45 @@
                     "handOverOrder"
                   ]
                 }
+              },
+              "response": []
+            },
+            {
+              "name": "Update Clothes And Weight",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\r\n    \"order_id\": 1,\r\n    \"actual_clothes_count\": 12,\r\n    \"actual_weight\": 4.5\r\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}api/rider/order/updateClothesAndWeight",
+                  "host": [
+                    "{{baseUrl}}api"
+                  ],
+                  "path": [
+                    "rider",
+                    "order",
+                    "updateClothesAndWeight"
+                  ]
+                },
+                "description": "Rider pre-fills clothes + weight after pickup (status must be `picked_up`). Writes `actual_clothes_count` and `actual_weight`. Vendor confirm APIs can overwrite later."
               },
               "response": []
             },
@@ -8852,6 +8947,82 @@
               ]
             },
             "description": "Shifts scheduled for the logged-in rider today."
+          },
+          "response": []
+        },
+        {
+          "name": "Register FCM Token",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"fcm_token\": \"your-fcm-device-token-here\",\r\n    \"platform\": \"android\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}api/rider/fcm-token",
+              "host": [
+                "{{baseUrl}}api"
+              ],
+              "path": [
+                "rider",
+                "fcm-token"
+              ]
+            },
+            "description": "Register rider device FCM token after login. Saves on `riders` and upserts `device_tokens` (role=rider).\n\nBody:\n- `fcm_token` (required)\n- `platform` optional: android | ios | web"
+          },
+          "response": []
+        },
+        {
+          "name": "Remove FCM Token",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "DELETE",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"fcm_token\": \"your-fcm-device-token-here\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}api/rider/fcm-token",
+              "host": [
+                "{{baseUrl}}api"
+              ],
+              "path": [
+                "rider",
+                "fcm-token"
+              ]
+            },
+            "description": "Remove rider FCM token (e.g. on logout). Clears `riders.fcm_token` only when it matches, and deletes matching `device_tokens` row."
           },
           "response": []
         },

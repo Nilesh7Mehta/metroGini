@@ -178,6 +178,7 @@ export const fulfillAdvancePayment = async ({
     user_id: order.user_id,
     vendor_id,
     rider_id,
+    pickup_date: order.pickup_date,
     paidAmount,
   };
 };

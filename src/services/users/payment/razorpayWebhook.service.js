@@ -4,7 +4,10 @@ import {
   sendFullPaymentEmail,
   sendUserEmailSafe,
 } from "../../common/email.service.js";
-import { createNotificationsBatch } from "../../../utils/notificationHelper.js";
+import {
+  createNotificationsBatch,
+  notifySameDayAssignedRider,
+} from "../../../utils/notificationHelper.js";
 import {
   fetchOrderNotifyContext,
   formatOrderDisplayId,
@@ -99,6 +102,12 @@ const sendPaymentNotifications = async (result, paymentMethod = "razorpay") => {
         reference_id: result.order_id,
       },
     ]);
+
+    await notifySameDayAssignedRider({
+      orderId: result.order_id,
+      riderId: result.rider_id,
+      pickupDate: result.pickup_date,
+    });
 
     sendUserEmailSafe(result.user_id, sendAdvancePaymentEmail, {
       orderId: result.order_id,
