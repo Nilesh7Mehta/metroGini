@@ -4,7 +4,7 @@ import {
 } from "../common/push.service.js";
 
 export const registerFcmToken = async ({ userId, fcmToken, platform }) => {
-  await registerDeviceToken({ userId, fcmToken, platform });
+  await registerDeviceToken({ userId, fcmToken, platform, role: "user" });
 
   return {
     statusCode: 200,
@@ -16,7 +16,7 @@ export const registerFcmToken = async ({ userId, fcmToken, platform }) => {
 };
 
 export const unregisterFcmToken = async ({ userId, fcmToken }) => {
-  await removeDeviceToken(userId, fcmToken);
+  await removeDeviceToken(userId, fcmToken, "user");
 
   return {
     statusCode: 200,

@@ -10,6 +10,7 @@ import {
   getTodayShiftsService,
 } from "../../services/rider/rider.service.js";
 import { closeOpenSession } from "../../services/rider/riderAttendance.service.js";
+import * as riderPushService from "../../services/rider/riderPush.service.js";
 
 export const loginOrVerify = async (req, res, next) => {
   try {
@@ -174,6 +175,41 @@ export const logout = async (req, res, next) => {
       return res
         .status(error.status)
         .json({ success: false, message: error.message });
+    next(error);
+  }
+};
+
+export const registerFcmToken = async (req, res, next) => {
+  try {
+    const { statusCode, body } = await riderPushService.registerFcmToken({
+      riderId: req.user.rider_id,
+      fcmToken: req.body.fcm_token,
+      platform: req.body.platform,
+    });
+    return res.status(statusCode).json(body);
+  } catch (error) {
+    if (error.status) {
+      return res
+        .status(error.status)
+        .json({ success: false, message: error.message });
+    }
+    next(error);
+  }
+};
+
+export const unregisterFcmToken = async (req, res, next) => {
+  try {
+    const { statusCode, body } = await riderPushService.unregisterFcmToken({
+      riderId: req.user.rider_id,
+      fcmToken: req.body.fcm_token,
+    });
+    return res.status(statusCode).json(body);
+  } catch (error) {
+    if (error.status) {
+      return res
+        .status(error.status)
+        .json({ success: false, message: error.message });
+    }
     next(error);
   }
 };

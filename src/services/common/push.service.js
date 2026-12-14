@@ -12,38 +12,50 @@ const STALE_TOKEN_CODES = new Set([
 
 const ALLOWED_PLATFORMS = new Set(["android", "ios", "web"]);
 
-export const registerDeviceToken = async ({ userId, fcmToken, platform }) => {
-  if (!userId || !fcmToken?.trim()) {
+const ALLOWED_DEVICE_ROLES = new Set(["user", "rider"]);
+
+export const registerDeviceToken = async ({
+  userId,
+  identityId,
+  fcmToken,
+  platform,
+  role = "user",
+}) => {
+  const id = identityId ?? userId;
+  if (!id || !fcmToken?.trim()) {
     throw { status: 400, message: "fcm_token is required" };
   }
 
   const token = fcmToken.trim();
   const normalizedPlatform = ALLOWED_PLATFORMS.has(platform) ? platform : null;
+  const normalizedRole = ALLOWED_DEVICE_ROLES.has(role) ? role : "user";
 
   await sql.query(
     `INSERT INTO device_tokens (identity_id, role, fcm_token, platform, updated_at)
-     VALUES ($1, 'user', $2, $3, NOW())
+     VALUES ($1, $2, $3, $4, NOW())
      ON CONFLICT (fcm_token)
      DO UPDATE SET
        identity_id = EXCLUDED.identity_id,
        role = EXCLUDED.role,
        platform = COALESCE(EXCLUDED.platform, device_tokens.platform),
        updated_at = NOW()`,
-    [userId, token, normalizedPlatform],
+    [id, normalizedRole, token, normalizedPlatform],
   );
 
   return { registered: true };
 };
 
-export const removeDeviceToken = async (userId, fcmToken) => {
+export const removeDeviceToken = async (userId, fcmToken, role = "user") => {
   if (!fcmToken?.trim()) {
     throw { status: 400, message: "fcm_token is required" };
   }
 
+  const normalizedRole = ALLOWED_DEVICE_ROLES.has(role) ? role : "user";
+
   await sql.query(
     `DELETE FROM device_tokens
-     WHERE identity_id = $1 AND role = 'user' AND fcm_token = $2`,
-    [userId, fcmToken.trim()],
+     WHERE identity_id = $1 AND role = $2 AND fcm_token = $3`,
+    [userId, normalizedRole, fcmToken.trim()],
   );
 
   return { removed: true };
