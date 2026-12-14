@@ -134,11 +134,18 @@ export const createDraftOrderService = async ({
       }
     }
 
-    const { min: min_weight, max: max_weight } =
-      await getEstimatedWeightRangeFromClothesCount(
+    // Bucket: pack clothes_count only — do not map via clothes_weight_tiers.
+    // Kilo: estimate weight range from tiers.
+    let min_weight = null;
+    let max_weight = null;
+    if (!isBucketOrder) {
+      const range = await getEstimatedWeightRangeFromClothesCount(
         resolvedClothesCount,
         client,
       );
+      min_weight = range.min;
+      max_weight = range.max;
+    }
 
     const existingDraft = await client.query(
       `SELECT id FROM orders WHERE user_id = $1 AND status = 'draft' LIMIT 1`,
