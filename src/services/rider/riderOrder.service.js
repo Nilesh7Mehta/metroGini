@@ -629,12 +629,12 @@ export const updateClothesAndWeightService = async (
     throw { status: 403, message: "You are not assigned to this order" };
   }
 
-  if (order.status !== "picked_up") {
-    throw {
-      status: 400,
-      message: "Clothes and weight can only be set when order status is picked_up",
-    };
-  }
+  // if (order.status !== "picked_up") {
+  //   throw {
+  //     status: 400,
+  //     message: "Clothes and weight can only be set when order status is picked_up",
+  //   };
+  // }
 
   await sql.query(
     `UPDATE orders
