@@ -236,11 +236,18 @@ export const reviewOrder = async (req, res, next) => {
             flat_fee: pricing.flat_fee.toFixed(2),
             service_charge: pricing.service_charge.toFixed(2),
             peak_charge: pricing.peak_charge.toFixed(2),
-            coupon: order.coupon_code
+            coupon:
+              order.applied_referral_code_id || !order.coupon_code
+                ? null
+                : {
+                    coupon_code: order.coupon_code,
+                    discount_type: order.discount_type,
+                    discount_value: order.discount_value,
+                  },
+            referral: order.applied_referral_code_id
               ? {
-                  coupon_code: order.coupon_code,
-                  discount_type: order.discount_type,
-                  discount_value: order.discount_value,
+                  referral_code: order.coupon_code,
+                  code: order.coupon_code,
                 }
               : null,
             discount: pricing.discount.toFixed(2),
