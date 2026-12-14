@@ -4,7 +4,10 @@ import {
   sendAdvancePaymentEmail,
   sendUserEmailSafe,
 } from "../../common/email.service.js";
-import { createNotificationsBatch } from "../../../utils/notificationHelper.js";
+import {
+  createNotificationsBatch,
+  notifySameDayAssignedRider,
+} from "../../../utils/notificationHelper.js";
 import {
   fetchOrderNotifyContext,
   orderConfirmedTemplate,
@@ -154,6 +157,12 @@ export const processDummyPay = async ({ orderId, userId, body }) => {
           reference_id: orderId,
         },
       ]);
+
+      await notifySameDayAssignedRider({
+        orderId,
+        riderId: result.rider_id,
+        pickupDate: result.pickup_date || pickup_date,
+      });
 
       const orderMeta = await sql.query(
         `SELECT order_code FROM orders WHERE id = $1`,

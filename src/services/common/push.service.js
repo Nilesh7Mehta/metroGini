@@ -12,38 +12,50 @@ const STALE_TOKEN_CODES = new Set([
 
 const ALLOWED_PLATFORMS = new Set(["android", "ios", "web"]);
 
-export const registerDeviceToken = async ({ userId, fcmToken, platform }) => {
-  if (!userId || !fcmToken?.trim()) {
+const ALLOWED_DEVICE_ROLES = new Set(["user", "rider"]);
+
+export const registerDeviceToken = async ({
+  userId,
+  identityId,
+  fcmToken,
+  platform,
+  role = "user",
+}) => {
+  const id = identityId ?? userId;
+  if (!id || !fcmToken?.trim()) {
     throw { status: 400, message: "fcm_token is required" };
   }
 
   const token = fcmToken.trim();
   const normalizedPlatform = ALLOWED_PLATFORMS.has(platform) ? platform : null;
+  const normalizedRole = ALLOWED_DEVICE_ROLES.has(role) ? role : "user";
 
   await sql.query(
     `INSERT INTO device_tokens (identity_id, role, fcm_token, platform, updated_at)
-     VALUES ($1, 'user', $2, $3, NOW())
+     VALUES ($1, $2, $3, $4, NOW())
      ON CONFLICT (fcm_token)
      DO UPDATE SET
        identity_id = EXCLUDED.identity_id,
        role = EXCLUDED.role,
        platform = COALESCE(EXCLUDED.platform, device_tokens.platform),
        updated_at = NOW()`,
-    [userId, token, normalizedPlatform],
+    [id, normalizedRole, token, normalizedPlatform],
   );
 
   return { registered: true };
 };
 
-export const removeDeviceToken = async (userId, fcmToken) => {
+export const removeDeviceToken = async (userId, fcmToken, role = "user") => {
   if (!fcmToken?.trim()) {
     throw { status: 400, message: "fcm_token is required" };
   }
 
+  const normalizedRole = ALLOWED_DEVICE_ROLES.has(role) ? role : "user";
+
   await sql.query(
     `DELETE FROM device_tokens
-     WHERE identity_id = $1 AND role = 'user' AND fcm_token = $2`,
-    [userId, fcmToken.trim()],
+     WHERE identity_id = $1 AND role = $2 AND fcm_token = $3`,
+    [userId, normalizedRole, fcmToken.trim()],
   );
 
   return { removed: true };
@@ -64,6 +76,45 @@ export const getUserFcmTokens = async (userId) => {
     [userId],
   );
   return rows.map((r) => r.fcm_token);
+};
+
+const getRiderPushPreference = async (riderId) => {
+  const { rows } = await sql.query(
+    `SELECT push_notification FROM riders WHERE id = $1`,
+    [riderId],
+  );
+  return rows[0]?.push_notification !== false;
+};
+
+export const getRiderFcmTokens = async (riderId) => {
+  const { rows } = await sql.query(
+    `SELECT DISTINCT token AS fcm_token
+     FROM (
+       SELECT fcm_token AS token
+       FROM device_tokens
+       WHERE identity_id = $1 AND role = 'rider' AND fcm_token IS NOT NULL
+       UNION
+       SELECT fcm_token AS token
+       FROM riders
+       WHERE id = $1 AND fcm_token IS NOT NULL AND TRIM(fcm_token) <> ''
+     ) t`,
+    [riderId],
+  );
+  return rows.map((r) => r.fcm_token).filter(Boolean);
+};
+
+const deleteStaleRiderTokens = async (riderId, tokens) => {
+  if (!tokens.length) return;
+  await deleteStaleTokens(tokens);
+  await sql.query(
+    `UPDATE riders
+     SET fcm_token = NULL,
+         fcm_platform = NULL,
+         fcm_updated_at = NOW(),
+         updated_at = NOW()
+     WHERE id = $1 AND fcm_token = ANY($2::text[])`,
+    [riderId, tokens],
+  );
 };
 
 const deleteStaleTokens = async (tokens) => {
@@ -292,6 +343,175 @@ export const sendPushSafe = async (userId, payload) => {
     await sendPushToUser(userId, payload);
   } catch (error) {
     console.error("[push] Send failed:", error.message);
+  }
+};
+
+export const sendPushToRider = async (
+  riderId,
+  { title, body, reference_type, reference_id, data: extraData },
+) => {
+  if (!isFirebaseEnabled()) {
+    console.warn("[push] Skipped rider: Firebase not configured");
+    await insertPushLog({
+      userId: riderId,
+      title,
+      body,
+      status: "skipped",
+      skipReason: "firebase_not_configured",
+      referenceType: reference_type,
+      referenceId: reference_id,
+    });
+    return;
+  }
+
+  const messaging = getFirebaseMessaging();
+  if (!messaging) {
+    console.warn("[push] Skipped rider: Firebase messaging init failed");
+    await insertPushLog({
+      userId: riderId,
+      title,
+      body,
+      status: "skipped",
+      skipReason: "firebase_init_failed",
+      referenceType: reference_type,
+      referenceId: reference_id,
+    });
+    return;
+  }
+
+  const pushAllowed = await getRiderPushPreference(riderId);
+  if (!pushAllowed) {
+    console.warn(
+      `[push] Skipped: push_notification disabled for rider ${riderId}`,
+    );
+    await insertPushLog({
+      userId: riderId,
+      title,
+      body,
+      status: "skipped",
+      skipReason: "push_disabled",
+      referenceType: reference_type,
+      referenceId: reference_id,
+    });
+    return;
+  }
+
+  const tokens = await getRiderFcmTokens(riderId);
+  if (tokens.length === 0) {
+    console.warn(
+      `[push] Skipped: no FCM token for rider ${riderId}. App must call PUT /api/rider/fcm-token first.`,
+    );
+    await insertPushLog({
+      userId: riderId,
+      title,
+      body,
+      status: "skipped",
+      skipReason: "no_fcm_token",
+      referenceType: reference_type,
+      referenceId: reference_id,
+    });
+    return;
+  }
+
+  const data = {
+    role: "rider",
+    reference_type: reference_type ? String(reference_type) : "",
+    reference_id: reference_id != null ? String(reference_id) : "",
+    ...toFcmDataStrings(extraData),
+  };
+
+  try {
+    const response = await messaging.sendEachForMulticast({
+      tokens,
+      notification: { title, body },
+      data,
+      android: {
+        priority: "high",
+        notification: {
+          sound: "default",
+          channelId: "metro_gini_orders",
+        },
+      },
+      apns: {
+        payload: {
+          aps: {
+            sound: "default",
+            badge: 1,
+          },
+        },
+      },
+    });
+
+    const staleTokens = [];
+    const tokenErrors = [];
+    response.responses.forEach((res, index) => {
+      if (res.success) return;
+      const code = res.error?.code;
+      tokenErrors.push({
+        token_suffix: String(tokens[index] || "").slice(-8),
+        code: code || null,
+        message: res.error?.message || null,
+      });
+      console.error(
+        `[push] Token failed rider=${riderId} code=${code || "unknown"}: ${res.error?.message}`,
+      );
+      if (code && STALE_TOKEN_CODES.has(code)) {
+        staleTokens.push(tokens[index]);
+      }
+    });
+
+    if (staleTokens.length > 0) {
+      await deleteStaleRiderTokens(riderId, staleTokens);
+    }
+
+    const status =
+      response.successCount === 0
+        ? "failed"
+        : response.failureCount > 0
+          ? "partial"
+          : "success";
+
+    await insertPushLog({
+      userId: riderId,
+      title,
+      body,
+      status,
+      tokensCount: tokens.length,
+      successCount: response.successCount,
+      failureCount: response.failureCount,
+      errorCode: tokenErrors[0]?.code || null,
+      errorMessage: tokenErrors[0]?.message || null,
+      providerResponse: { token_errors: tokenErrors, role: "rider" },
+      referenceType: reference_type,
+      referenceId: reference_id,
+    });
+
+    console.log(
+      `[push] rider=${riderId} success=${response.successCount} fail=${response.failureCount} title="${title}"`,
+    );
+  } catch (error) {
+    await insertPushLog({
+      userId: riderId,
+      title,
+      body,
+      status: "failed",
+      tokensCount: tokens.length,
+      errorCode: error.code || "fcm_error",
+      errorMessage: error.message,
+      referenceType: reference_type,
+      referenceId: reference_id,
+    });
+    throw error;
+  }
+};
+
+export const sendPushToRiderSafe = async (riderId, payload) => {
+  if (!isFirebaseEnabled() || !riderId) return;
+
+  try {
+    await sendPushToRider(riderId, payload);
+  } catch (error) {
+    console.error("[push] Rider send failed:", error.message);
   }
 };
 

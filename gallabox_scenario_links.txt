@@ -2,7 +2,7 @@
 MetroGini × Gallabox — Template → When it is sent
 Gated by: GALLABOX_WHATSAPP_ENABLED=true
 ================================================================================
-
+ 
 ORDER LIFECYCLE (scenario order)
 --------------------------------------------------------------------------------
 

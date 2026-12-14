@@ -873,7 +873,7 @@
                 "order"
               ]
             },
-            "description": "ONLY bucket draft API for now. Body: service_id=3 + bucket_id. Locks clothes_count + estimated_total from bucket. Pricing/coupon/vendor guards not added yet."
+            "description": "Wash by Bucket draft. Body: service_id (wash_by_bucket) + bucket_id. Locks clothes_count from pack and estimated_total from zone bucket price (selected address pincode). Coupons not allowed. Skips clothes_weight_tiers."
           },
           "response": [],
           "event": [
