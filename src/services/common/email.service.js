@@ -193,6 +193,7 @@ const buildInvoiceReceiptEmailHtml = ({
   cgstAmount,
   sgstAmount,
   gstAmount,
+  chargeLines = [],
   payWhen,
   hasPdf,
 }) => {
@@ -227,9 +228,28 @@ const buildInvoiceReceiptEmailHtml = ({
         ? Number(gstAmount) - Math.floor(Number(gstAmount) / 2)
         : null;
 
+  const chargeRows = (Array.isArray(chargeLines) ? chargeLines : [])
+    .filter(
+      (line) =>
+        line &&
+        line.name &&
+        !/damage/i.test(String(line.name)) &&
+        Number.isFinite(Number(line.amount)) &&
+        Number(line.amount) !== 0,
+    )
+    .map(
+      (line) => `
+        <tr>
+          <td style="padding:10px 0;font-size:14px;color:#000000;">${escapeHtml(String(line.name))}</td>
+          <td style="padding:10px 0;font-size:14px;color:#000000;text-align:right;">${formatInr(line.amount)}</td>
+        </tr>`,
+    )
+    .join("");
+
   const gstRows =
     subtotalBeforeGst != null && gstAmount != null
       ? `
+        ${chargeRows}
         <tr>
           <td style="padding:10px 0;font-size:14px;color:#000000;">Taxable value</td>
           <td style="padding:10px 0;font-size:14px;color:#000000;text-align:right;">${formatInr(subtotalBeforeGst)}</td>
@@ -242,7 +262,7 @@ const buildInvoiceReceiptEmailHtml = ({
           <td style="padding:10px 0;font-size:14px;color:#000000;">SGST (9%)</td>
           <td style="padding:10px 0;font-size:14px;color:#000000;text-align:right;">${formatInr(resolvedSgst)}</td>
         </tr>`
-      : "";
+      : chargeRows;
 
   const logoCell = `<td width="110" valign="top" style="text-align:right;">
          <img src="${escapeHtml(getEmailLogoUrl())}" width="96" height="96" alt="MetroGini" style="display:block;border:0;outline:none;width:96px;height:96px;" />
@@ -932,6 +952,7 @@ export const sendFullPaymentEmail = async ({
     cgstAmount,
     sgstAmount,
     gstAmount,
+    chargeLines: Array.isArray(order?.invoice_lines) ? order.invoice_lines : [],
     payWhen: formatIssuedDate(paidAt),
     hasPdf,
   });

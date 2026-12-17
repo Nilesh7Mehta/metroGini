@@ -81,11 +81,15 @@ const mapInvoiceRow = (row) => {
       ? `INV-ORD-${orderId}`
       : null);
 
+  const fileStem = invoiceId
+    ? String(invoiceId).replace(/[^\w.-]+/g, "_")
+    : `order-${orderId}`;
+
   return {
     order_id: orderId,
     order_code: row.order_code || null,
     invoice_id: invoiceId,
-    invoice_url: `/uploads/order-invoices/order-${orderId}.pdf`,
+    invoice_url: `/uploads/order-invoices/${fileStem}.pdf`,
     customer_name: row.customer_name || "—",
     customer_mobile: row.customer_mobile || "—",
     customer_id: row.customer_id ?? null,
@@ -225,7 +229,9 @@ export const downloadAdminInvoiceService = async (orderId) => {
   const invoice = await ensureUserOrderInvoiceFile(id, { force: true });
   return {
     absPath: invoice.absPath,
-    filename: invoice.filename || `order-${id}-invoice.pdf`,
+    filename:
+      invoice.filename ||
+      `${String(invoice.invoice_id || `INV-ORD-${id}`).replace(/[^\w.-]+/g, "_")}.pdf`,
     invoice_id: invoice.invoice_id,
   };
 };
@@ -257,9 +263,9 @@ export const bulkDownloadAdminInvoicesService = async (orderIds = []) => {
         continue;
       }
       const invoice = await ensureUserOrderInvoiceFile(id, { force: true });
-      const entryName = invoice.invoice_id
-        ? `${invoice.invoice_id}-order-${id}.pdf`
-        : `order-${id}-invoice.pdf`;
+      const entryName =
+        invoice.filename ||
+        `${String(invoice.invoice_id || `INV-ORD-${id}`).replace(/[^\w.-]+/g, "_")}.pdf`;
       files.push({ absPath: invoice.absPath, entryName });
     } catch (error) {
       console.error(

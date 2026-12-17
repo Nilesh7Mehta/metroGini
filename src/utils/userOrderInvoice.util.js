@@ -217,6 +217,32 @@ const buildOrderReceiptPdf = (data) =>
     hairline(doc, y);
     y += 20;
 
+    const chargeLines = Array.isArray(data.charge_lines)
+      ? data.charge_lines.filter(
+          (line) =>
+            line &&
+            line.name &&
+            !/damage/i.test(String(line.name)) &&
+            Number.isFinite(Number(line.amount)) &&
+            Number(line.amount) !== 0,
+        )
+      : [];
+
+    if (chargeLines.length > 0) {
+      doc
+        .fillColor(COLORS.ink)
+        .font(fonts.bold)
+        .fontSize(14)
+        .text('Charges', MARGIN_X, y);
+      y += 24;
+      for (const line of chargeLines) {
+        row(doc, fonts, String(line.name), formatMoney(line.amount), y);
+        y += 26;
+      }
+      hairline(doc, y);
+      y += 18;
+    }
+
     if (hasGstBreakdown) {
       row(doc, fonts, 'Taxable value', subtotal, y);
       y += 26;
@@ -358,6 +384,7 @@ export const ensureUserOrderInvoiceFile = async (
       o.vendor_request_amount,
       o.vendor_request_markup,
       o.applied_coupon_id,
+      o.bucket_id,
       o.payment_status,
       o.payment_completed_at,
       o.invoice_number,
@@ -420,7 +447,8 @@ export const ensureUserOrderInvoiceFile = async (
     invoiceId = `INV-ORD-${order.id}`;
   }
 
-  const filename = `order-${order.id}.pdf`;
+  // Download / attachment name matches invoice id (e.g. INV-ORD-251.pdf)
+  const filename = `${String(invoiceId).replace(/[^\w.-]+/g, '_')}.pdf`;
   const absPath = path.join(INVOICE_DIR, filename);
   const publicPath = `/uploads/order-invoices/${filename}`;
 
@@ -448,23 +476,63 @@ export const ensureUserOrderInvoiceFile = async (
     ? billing.additional_charges
     : [];
 
-  // Lines that add up to taxable value (estimated_total already includes service fee + peak)
+  // Money lines only — no damage reporting lines
+  const isDamageLine = (name) => /damage/i.test(String(name || ''));
   const bakedInLabels = new Set(['Service Fee', 'Peak Hour Surcharge']);
   const additiveCharges = additionalCharges.filter(
-    (charge) => !bakedInLabels.has(charge.name),
+    (charge) =>
+      charge &&
+      !bakedInLabels.has(charge.name) &&
+      !isDamageLine(charge.name),
   );
-  const laundryCharges = order.actual_weight != null
-    ? Math.round(Number(order.actual_weight) * Number(order.base_price_per_kg || 0))
-    : Math.round(Number(order.estimated_total || 0));
+
+  const isBucket = order.bucket_id != null;
+  const laundryCharges = isBucket
+    ? Math.round(Number(order.estimated_total || 0))
+    : order.actual_weight != null
+      ? Math.round(
+          Number(order.actual_weight) * Number(order.base_price_per_kg || 0),
+        )
+      : Math.round(Number(order.estimated_total || 0));
+
   const invoiceLines = [
     ...(laundryCharges > 0
-      ? [{ name: 'Wash charges', amount: laundryCharges }]
+      ? [
+          {
+            name: isBucket ? 'Bucket pack charges' : 'Wash charges',
+            amount: laundryCharges,
+          },
+        ]
       : []),
+    // Show peak / service fee when they are billed as separate extras (pre-weigh)
+    ...additionalCharges
+      .filter(
+        (charge) =>
+          charge &&
+          bakedInLabels.has(charge.name) &&
+          !isDamageLine(charge.name) &&
+          Number(charge.amount) !== 0,
+      )
+      .map((charge) => ({
+        name: charge.name,
+        amount: Number(charge.amount),
+      })),
     ...additiveCharges.map((charge) => ({
-      name: charge.name,
+      name:
+        charge.name && String(charge.amount).startsWith('-')
+          ? `Coupon (${charge.name})`
+          : /stain|vendor/i.test(String(charge.name || ''))
+            ? 'Stain / extra charge'
+            : String(charge.name),
       amount: Number(charge.amount),
     })),
-  ];
+  ].filter(
+    (line) =>
+      line &&
+      !isDamageLine(line.name) &&
+      Number.isFinite(Number(line.amount)) &&
+      Number(line.amount) !== 0,
+  );
 
   const isPaid = String(order.payment_status || '') === 'paid';
 
@@ -514,6 +582,7 @@ export const ensureUserOrderInvoiceFile = async (
       gst: gstAmount,
       cgst: gstParts.cgst,
       sgst: gstParts.sgst,
+      charge_lines: invoiceLines,
       actual_weight: order.actual_weight,
       estimated_weight_min: order.estimated_weight_min,
       estimated_weight_max: order.estimated_weight_max,
