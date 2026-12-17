@@ -226,7 +226,8 @@ export const downloadAdminInvoiceService = async (orderId) => {
     };
   }
 
-  const invoice = await ensureUserOrderInvoiceFile(id, { force: true });
+  // Reuse cached PDF — do not force-regenerate (avoids rewriting historical amounts)
+  const invoice = await ensureUserOrderInvoiceFile(id, { force: false });
   return {
     absPath: invoice.absPath,
     filename:
@@ -262,7 +263,8 @@ export const bulkDownloadAdminInvoicesService = async (orderIds = []) => {
       if (String(rows[0]?.payment_status || "").toLowerCase() !== "paid") {
         continue;
       }
-      const invoice = await ensureUserOrderInvoiceFile(id, { force: true });
+      // Reuse cached PDF — do not force-regenerate (avoids rewriting historical amounts)
+      const invoice = await ensureUserOrderInvoiceFile(id, { force: false });
       const entryName =
         invoice.filename ||
         `${String(invoice.invoice_id || `INV-ORD-${id}`).replace(/[^\w.-]+/g, "_")}.pdf`;

@@ -4,7 +4,7 @@ import { applyCouponDiscount, applyGst, isFullOffCoupon } from './price.util.js'
 const resolveGrossBaseTotal = (order, actualWeight) => {
   // Wash by Bucket: keep locked pack price for customer bill.
   if (order?.bucket_id) {
-    return parseFloat(Number(order.estimated_total || 0).toFixed(2));
+    return Math.round(Number(order.estimated_total || 0));
   }
 
   const weight = Number(
@@ -15,10 +15,10 @@ const resolveGrossBaseTotal = (order, actualWeight) => {
   const rate = Number(order.base_price_per_kg || 0);
 
   if (Number.isFinite(weight) && weight > 0 && Number.isFinite(rate) && rate >= 0) {
-    return parseFloat((weight * rate).toFixed(2));
+    return Math.round(weight * rate);
   }
 
-  return parseFloat(Number(order.estimated_total || 0).toFixed(2));
+  return Math.round(Number(order.estimated_total || 0));
 };
 
 const applyStainAndGst = (order, grossBaseTotal, vendorRequestAmount, vendorRequestMarkup) => {
@@ -46,7 +46,7 @@ const applyStainAndGst = (order, grossBaseTotal, vendorRequestAmount, vendorRequ
     Number(vendorRequestAmount || 0) + Number(vendorRequestMarkup || 0);
 
   if (isFullOffCoupon(couponOrder, grossBaseTotal)) {
-    const waived = parseFloat((grossBaseTotal + stainTotal).toFixed(2));
+    const waived = Math.round(grossBaseTotal + stainTotal);
     return {
       gross_base_total: grossBaseTotal,
       discount: waived,
@@ -58,17 +58,17 @@ const applyStainAndGst = (order, grossBaseTotal, vendorRequestAmount, vendorRequ
     };
   }
 
-  const subtotalBeforeGst = parseFloat((baseTotal + stainTotal).toFixed(2));
+  const subtotalBeforeGst = Math.round(baseTotal + stainTotal);
   const { gst, final_total } = applyGst(subtotalBeforeGst);
   const remaining_amount = Math.max(
     0,
-    parseFloat((final_total - Number(order.amount_paid || 0)).toFixed(2)),
+    Math.round(final_total - Number(order.amount_paid || 0)),
   );
 
   return {
     gross_base_total: grossBaseTotal,
-    discount: parseFloat(Number(discount).toFixed(2)),
-    base_total: baseTotal,
+    discount: Math.round(Number(discount) || 0),
+    base_total: Math.round(baseTotal),
     subtotal_before_gst: subtotalBeforeGst,
     gst,
     final_total,

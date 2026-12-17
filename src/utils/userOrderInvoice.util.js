@@ -49,13 +49,34 @@ const resolveFonts = () => {
   return null;
 };
 
-const formatMoney = (value) => {
+/** Whole rupees only — no paise / decimals. */
+const roundRupee = (value) => {
   const n = Number(value);
-  const safe = Number.isFinite(n) ? n : 0;
-  const fixed = safe.toFixed(2);
-  const [intPart, dec] = fixed.split('.');
-  const withCommas = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return `Rs.${withCommas}.${dec}`;
+  return Math.round(Number.isFinite(n) ? n : 0);
+};
+
+/** True when stored amount has paise (historical orders — keep exact for audit). */
+const hasPaise = (value) => {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return false;
+  return Math.abs(n - Math.round(n)) > 1e-6;
+};
+
+const formatMoney = (value, { exact = false } = {}) => {
+  const n = Number(value);
+  const raw = Number.isFinite(n) ? n : 0;
+  if (exact || hasPaise(raw)) {
+    const fixed = raw.toFixed(2);
+    const [intPart, dec] = fixed.split('.');
+    const withCommas = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return `Rs.${withCommas}.${dec}`;
+  }
+  const safe = roundRupee(raw);
+  const withCommas = String(Math.abs(safe)).replace(
+    /\B(?=(\d{3})+(?!\d))/g,
+    ',',
+  );
+  return safe < 0 ? `Rs.-${withCommas}` : `Rs.${withCommas}`;
 };
 
 const formatIssuedDate = (date = new Date()) =>
@@ -117,12 +138,13 @@ const buildOrderReceiptPdf = (data) =>
     const orderRef = String(data.order_code || `#${data.order_id}`);
     const invoiceId = String(data.invoice_id);
     const issued = formatIssuedDate();
-    const total = formatMoney(data.final_total);
-    const advance = formatMoney(data.advance_paid);
-    const remaining = formatMoney(data.remaining_paid);
-    const subtotal = formatMoney(data.subtotal_before_gst);
-    const cgst = formatMoney(data.cgst);
-    const sgst = formatMoney(data.sgst);
+    const moneyOpts = { exact: Boolean(data.preserve_exact_money) };
+    const total = formatMoney(data.final_total, moneyOpts);
+    const advance = formatMoney(data.advance_paid, moneyOpts);
+    const remaining = formatMoney(data.remaining_paid, moneyOpts);
+    const subtotal = formatMoney(data.subtotal_before_gst, moneyOpts);
+    const cgst = formatMoney(data.cgst, moneyOpts);
+    const sgst = formatMoney(data.sgst, moneyOpts);
     const hasGstBreakdown =
       data.subtotal_before_gst != null && data.gst != null;
     const isPaid = data.payment_status === 'paid' || data.is_paid === true;
@@ -236,7 +258,13 @@ const buildOrderReceiptPdf = (data) =>
         .text('Charges', MARGIN_X, y);
       y += 24;
       for (const line of chargeLines) {
-        row(doc, fonts, String(line.name), formatMoney(line.amount), y);
+        row(
+          doc,
+          fonts,
+          String(line.name),
+          formatMoney(line.amount, moneyOpts),
+          y,
+        );
         y += 26;
       }
       hairline(doc, y);
@@ -452,13 +480,20 @@ export const ensureUserOrderInvoiceFile = async (
   const absPath = path.join(INVOICE_DIR, filename);
   const publicPath = `/uploads/order-invoices/${filename}`;
 
-  const finalTotal = Number(order.final_total || 0);
-  let advancePaid = Number(order.advance_paid || 0);
-  let remainingPaid = Number(order.remaining_paid || 0);
+  // Historical orders with paise: keep exact stored amounts (audit-safe)
+  const preserveExactMoney = hasPaise(order.final_total);
+  const moneyOrRound = (value) =>
+    preserveExactMoney
+      ? Number(Number(value) || 0)
+      : roundRupee(value || 0);
+
+  const finalTotal = moneyOrRound(order.final_total || 0);
+  let advancePaid = moneyOrRound(order.advance_paid || 0);
+  let remainingPaid = moneyOrRound(order.remaining_paid || 0);
 
   // Fallback when payment rows are sparse
   if (advancePaid <= 0 && remainingPaid <= 0) {
-    remainingPaid = Number(
+    remainingPaid = moneyOrRound(
       order.remaining_amount != null
         ? order.remaining_amount
         : finalTotal,
@@ -469,8 +504,19 @@ export const ensureUserOrderInvoiceFile = async (
   }
 
   const billing = buildOrderBillingPayload(order);
-  const subtotalBeforeGst = Number(billing.subtotal || 0);
-  const gstAmount = Number(billing.gst || 0);
+  // Keep taxable + GST = grand total (round only for whole-rupee invoices)
+  let subtotalBeforeGst = moneyOrRound(billing.subtotal || 0);
+  let gstAmount = moneyOrRound(billing.gst || 0);
+  if (
+    !preserveExactMoney &&
+    subtotalBeforeGst + gstAmount !== finalTotal &&
+    finalTotal > 0
+  ) {
+    gstAmount = Math.max(0, finalTotal - subtotalBeforeGst);
+    if (subtotalBeforeGst + gstAmount !== finalTotal) {
+      subtotalBeforeGst = Math.max(0, finalTotal - gstAmount);
+    }
+  }
   const gstParts = splitGstComponents(gstAmount);
   const additionalCharges = Array.isArray(billing.additional_charges)
     ? billing.additional_charges
@@ -488,12 +534,12 @@ export const ensureUserOrderInvoiceFile = async (
 
   const isBucket = order.bucket_id != null;
   const laundryCharges = isBucket
-    ? Math.round(Number(order.estimated_total || 0))
+    ? moneyOrRound(order.estimated_total || 0)
     : order.actual_weight != null
-      ? Math.round(
+      ? moneyOrRound(
           Number(order.actual_weight) * Number(order.base_price_per_kg || 0),
         )
-      : Math.round(Number(order.estimated_total || 0));
+      : moneyOrRound(order.estimated_total || 0);
 
   const invoiceLines = [
     ...(laundryCharges > 0
@@ -511,11 +557,11 @@ export const ensureUserOrderInvoiceFile = async (
           charge &&
           bakedInLabels.has(charge.name) &&
           !isDamageLine(charge.name) &&
-          Number(charge.amount) !== 0,
+          moneyOrRound(charge.amount) !== 0,
       )
       .map((charge) => ({
         name: charge.name,
-        amount: Number(charge.amount),
+        amount: moneyOrRound(charge.amount),
       })),
     ...additiveCharges.map((charge) => ({
       name:
@@ -524,7 +570,7 @@ export const ensureUserOrderInvoiceFile = async (
           : /stain|vendor/i.test(String(charge.name || ''))
             ? 'Stain / extra charge'
             : String(charge.name),
-      amount: Number(charge.amount),
+      amount: moneyOrRound(charge.amount),
     })),
   ].filter(
     (line) =>
@@ -543,6 +589,7 @@ export const ensureUserOrderInvoiceFile = async (
     remaining_paid: remainingPaid,
     payment_status: order.payment_status,
     is_paid: isPaid,
+    preserve_exact_money: preserveExactMoney,
     subtotal_before_gst: subtotalBeforeGst,
     gst: gstAmount,
     gst_rate: gstParts.gst_rate,
@@ -582,6 +629,7 @@ export const ensureUserOrderInvoiceFile = async (
       gst: gstAmount,
       cgst: gstParts.cgst,
       sgst: gstParts.sgst,
+      preserve_exact_money: preserveExactMoney,
       charge_lines: invoiceLines,
       actual_weight: order.actual_weight,
       estimated_weight_min: order.estimated_weight_min,

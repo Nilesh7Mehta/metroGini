@@ -39,7 +39,7 @@ const htmlPage = (title, message) => `<!DOCTYPE html>
 const formatRupees = (value) => {
   const n = Number(value);
   if (!Number.isFinite(n)) return "0";
-  return Number.isInteger(n) ? String(n) : n.toFixed(2);
+  return String(Math.round(n));
 };
 
 const contactFromMobile = (mobile) => {

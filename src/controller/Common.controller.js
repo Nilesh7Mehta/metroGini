@@ -94,7 +94,7 @@ export const getFaqs = async (req, res, next) => {
 /** @deprecated use GET /api/common/faq */
 export const userFaq = getFaqs;
 
-const toMoney = (value) => parseFloat(Number(value).toFixed(2));
+const toMoney = (value) => Math.round(Number(value) || 0);
 
 export const getClothesWeightTiers = async (req, res, next) => {
   try {

@@ -984,11 +984,12 @@ export const collectPaymentService = async (rider_id, order_id) => {
     throw { status: 400, message: 'Final amount has not been calculated yet' };
   }
 
-  const final_total = parseFloat(order.final_total);
-  const amount_to_collect = Number(
-    parseFloat(
-      order.remaining_amount ?? final_total - parseFloat(order.amount_paid || 0),
-    ).toFixed(2),
+  const final_total = Math.round(Number(order.final_total) || 0);
+  const amount_to_collect = Math.round(
+    Number(
+      order.remaining_amount ??
+        final_total - Number(order.amount_paid || 0),
+    ) || 0,
   );
 
   if (amount_to_collect <= 0) {
@@ -1041,8 +1042,13 @@ export const createRiderPaymentOrderService = async (rider_id, order_id) => {
     throw { status: 400, message: 'Final amount has not been calculated yet' };
   }
 
-  const final_total = parseFloat(order.final_total);
-  const amount_to_collect = parseFloat(order.remaining_amount ?? final_total - parseFloat(order.amount_paid || 0)).toFixed(2);
+  const final_total = Math.round(Number(order.final_total) || 0);
+  const amount_to_collect = Math.round(
+    Number(
+      order.remaining_amount ??
+        final_total - Number(order.amount_paid || 0),
+    ) || 0,
+  );
 
   if (amount_to_collect <= 0) {
     throw { status: 400, message: 'No remaining amount to collect' };

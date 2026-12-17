@@ -8,7 +8,7 @@ const parsePrice = (value, fieldName = "price") => {
   if (Number.isNaN(price) || price < 0) {
     throw { status: 400, message: `${fieldName} must be a non-negative number` };
   }
-  return parseFloat(price.toFixed(2));
+  return Math.round(price);
 };
 
 const parseOptionalCompareAt = (value) => {
@@ -20,7 +20,7 @@ const parseOptionalCompareAt = (value) => {
       message: "compare_at_price must be a non-negative number",
     };
   }
-  return parseFloat(price.toFixed(2));
+  return Math.round(price);
 };
 
 const parseOptionalGroupId = (value) => {
@@ -79,11 +79,11 @@ export const resolveBucketPrice = async (
   }
 
   return {
-    price: parseFloat(Number(rows[0].price).toFixed(2)),
+    price: Math.round(Number(rows[0].price) || 0),
     compare_at_price:
       rows[0].compare_at_price == null
         ? null
-        : parseFloat(Number(rows[0].compare_at_price).toFixed(2)),
+        : Math.round(Number(rows[0].compare_at_price) || 0),
   };
 };
 
@@ -196,11 +196,11 @@ export const getBucketZonePrices = async (bucketId) => {
   return {
     bucket_id: Number(bucket.id),
     bucket_name: bucket.name,
-    default_price: parseFloat(Number(bucket.price).toFixed(2)),
+    default_price: Math.round(Number(bucket.price) || 0),
     default_compare_at_price:
       bucket.compare_at_price == null
         ? null
-        : parseFloat(Number(bucket.compare_at_price).toFixed(2)),
+        : Math.round(Number(bucket.compare_at_price) || 0),
     zones: rows,
   };
 };

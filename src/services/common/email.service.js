@@ -12,14 +12,33 @@ const EMAIL_FACEBOOK_ICON_URL = `${EMAIL_ASSET_CDN}/facebook.png`;
 const EMAIL_INSTAGRAM_ICON_URL = `${EMAIL_ASSET_CDN}/instagram.png`;
 const EMAIL_FOOTER_BG = "#1c8c9c";
 
-/** Match PDF invoice money format: Rs.1,234.56 */
-const formatInr = (value) => {
+/** Whole rupees for new invoices; keep 2 decimals for historical paise amounts. */
+const roundRupee = (value) => {
   const n = Number(value);
-  const safe = Number.isFinite(n) ? n : 0;
-  const fixed = safe.toFixed(2);
-  const [intPart, dec] = fixed.split(".");
-  const withCommas = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return `Rs.${withCommas}.${dec}`;
+  return Math.round(Number.isFinite(n) ? n : 0);
+};
+
+const hasPaise = (value) => {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return false;
+  return Math.abs(n - Math.round(n)) > 1e-6;
+};
+
+const formatInr = (value, { exact = false } = {}) => {
+  const n = Number(value);
+  const raw = Number.isFinite(n) ? n : 0;
+  if (exact || hasPaise(raw)) {
+    const fixed = raw.toFixed(2);
+    const [intPart, dec] = fixed.split(".");
+    const withCommas = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    return `Rs.${withCommas}.${dec}`;
+  }
+  const safe = roundRupee(raw);
+  const withCommas = String(Math.abs(safe)).replace(
+    /\B(?=(\d{3})+(?!\d))/g,
+    ",",
+  );
+  return safe < 0 ? `Rs.-${withCommas}` : `Rs.${withCommas}`;
 };
 
 const formatIssuedDate = (date = new Date()) =>

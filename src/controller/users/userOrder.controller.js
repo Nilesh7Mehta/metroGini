@@ -133,7 +133,7 @@ export const finalizeOrder = async (req, res, next) => {
       .json({
         message: "Order finalized successfully",
         order_id: req.params.id,
-        estimated_total: Number(estimated_total).toFixed(2),
+        estimated_total: Math.round(Number(estimated_total) || 0),
         is_bucket_order: Boolean(is_bucket_order),
         coupons_allowed: coupons_allowed !== false,
         timestamps,
@@ -163,7 +163,7 @@ export const completeOrderSetup = async (req, res, next) => {
       message: "Order completed successfully",
       order_id: req.params.id,
       delivery_date,
-      estimated_total: Number(estimated_total).toFixed(2),
+      estimated_total: Math.round(Number(estimated_total) || 0),
       is_bucket_order: Boolean(is_bucket_order),
       coupons_allowed: coupons_allowed !== false,
       timestamps,
@@ -221,22 +221,22 @@ export const reviewOrder = async (req, res, next) => {
       address: order.full_address,
       pricing_breakdown: isBucketOrder
         ? {
-            bucket_price: Number(
-              pricing.bucket_price || pricing.gross_total,
-            ).toFixed(2),
-            subtotal_before_gst: Number(pricing.gross_total).toFixed(2),
-            gst: Number(pricing.gst || 0).toFixed(2),
-            discount: "0.00",
+            bucket_price: Math.round(
+              Number(pricing.bucket_price || pricing.gross_total) || 0,
+            ),
+            subtotal_before_gst: Math.round(Number(pricing.gross_total) || 0),
+            gst: Math.round(Number(pricing.gst || 0)),
+            discount: 0,
             coupon: null,
-            advance_payment: "0.00",
-            remaining_payment: pricing.final_total.toFixed(2),
-            total_payable_now: "0.00",
-            approx_total: pricing.final_total.toFixed(2),
+            advance_payment: 0,
+            remaining_payment: Math.round(Number(pricing.final_total) || 0),
+            total_payable_now: 0,
+            approx_total: Math.round(Number(pricing.final_total) || 0),
           }
         : {
-            flat_fee: pricing.flat_fee.toFixed(2),
-            service_charge: pricing.service_charge.toFixed(2),
-            peak_charge: pricing.peak_charge.toFixed(2),
+            flat_fee: Math.round(Number(pricing.flat_fee) || 0),
+            service_charge: Math.round(Number(pricing.service_charge) || 0),
+            peak_charge: Math.round(Number(pricing.peak_charge) || 0),
             coupon:
               order.applied_referral_code_id || !order.coupon_code
                 ? null
@@ -251,11 +251,11 @@ export const reviewOrder = async (req, res, next) => {
                   code: order.coupon_code,
                 }
               : null,
-            discount: pricing.discount.toFixed(2),
-            advance_payment: "0.00",
-            remaining_payment: pricing.final_total.toFixed(2),
-            total_payable_now: "0.00",
-            approx_total: pricing.final_total.toFixed(2),
+            discount: Math.round(Number(pricing.discount) || 0),
+            advance_payment: 0,
+            remaining_payment: Math.round(Number(pricing.final_total) || 0),
+            total_payable_now: 0,
+            approx_total: Math.round(Number(pricing.final_total) || 0),
             base_price_per_kg: pricing.base_price_per_kg,
           },
     });

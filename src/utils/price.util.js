@@ -66,27 +66,27 @@ export const applyCouponDiscount = (grossTotal, order = {}) => {
     }
   }
 
-  let net_total = parseFloat((gross - discount).toFixed(2));
+  let net_total = Math.round(gross - discount);
   if (net_total < 0) {
     discount = gross;
     net_total = 0;
   }
 
   return {
-    gross_total: gross,
-    discount: parseFloat(discount.toFixed(2)),
+    gross_total: Math.round(gross),
+    discount: Math.round(discount),
     net_total,
   };
 };
 
 export const applyGst = (subtotal) => {
-  const amount = parseFloat(Number(subtotal).toFixed(2));
+  const amount = Math.round(Number(subtotal) || 0);
   const gst = Math.round(amount * 0.18);
 
   return {
     subtotal_before_gst: amount,
     gst,
-    final_total: parseFloat((amount + gst).toFixed(2)),
+    final_total: amount + gst,
   };
 };
 
@@ -110,7 +110,7 @@ export const calculateOrderPricing = (order) => {
   const isBucket = Boolean(order?.bucket_id);
 
   if (isBucket) {
-    const gross_total = parseFloat(Number(order.estimated_total || 0).toFixed(2));
+    const gross_total = Math.round(Number(order.estimated_total || 0));
     const avg_weight =
       (Number(order.estimated_weight_min) + Number(order.estimated_weight_max)) /
       2;
@@ -139,21 +139,26 @@ export const calculateOrderPricing = (order) => {
     (Number(order.estimated_weight_min) +
      Number(order.estimated_weight_max)) / 2;
 
-  const service_charge =
-    avg_weight * Number(order.base_price_per_kg);
+  const service_charge = Math.round(
+    avg_weight * Number(order.base_price_per_kg),
+  );
 
-  const type_extra =
-    avg_weight * Number(order.extra_price_per_kg);
+  const type_extra = Math.round(
+    avg_weight * Number(order.extra_price_per_kg),
+  );
 
-  const flat_fee = Number(order.flat_fee);
+  const flat_fee = Math.round(Number(order.flat_fee) || 0);
 
-  const peak_charge =
-    order.is_peak ? Number(order.peak_extra_charge) : 0;
+  const peak_charge = order.is_peak
+    ? Math.round(Number(order.peak_extra_charge) || 0)
+    : 0;
 
-  const gross_total =
-    service_charge + type_extra + flat_fee + peak_charge;
+  const gross_total = service_charge + type_extra + flat_fee + peak_charge;
 
-  const { discount, net_total: final_total } = applyCouponDiscount(gross_total, order);
+  const { discount, net_total: final_total } = applyCouponDiscount(
+    gross_total,
+    order,
+  );
 
   // No advance at booking — keys kept for API compatibility
   const advance_payment = 0;

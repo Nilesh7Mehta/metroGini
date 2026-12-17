@@ -8,7 +8,7 @@ const parsePrice = (value, fieldName = "base_price_per_kg") => {
   if (Number.isNaN(price) || price < 0) {
     throw { status: 400, message: `${fieldName} must be a non-negative number` };
   }
-  return parseFloat(price.toFixed(2));
+  return Math.round(price);
 };
 
 const parseOptionalGroupId = (value) => {
@@ -62,7 +62,7 @@ export const resolveBasePricePerKg = async (
     throw { status: 404, message: "Service not found" };
   }
 
-  return parseFloat(Number(rows[0].base_price_per_kg).toFixed(2));
+  return Math.round(Number(rows[0].base_price_per_kg) || 0);
 };
 
 export const getServicesForCatalog = async ({ pincode, pincode_group_id } = {}) => {
@@ -156,7 +156,7 @@ export const getServiceZonePrices = async (serviceId) => {
   return {
     service_id: Number(service.id),
     service_name: service.name,
-    default_base_price_per_kg: parseFloat(Number(service.base_price_per_kg).toFixed(2)),
+    default_base_price_per_kg: Math.round(Number(service.base_price_per_kg) || 0),
     zones: rows,
   };
 };
