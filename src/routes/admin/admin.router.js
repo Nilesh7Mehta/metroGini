@@ -8,6 +8,7 @@ import * as adminMerchantController from '../../controller/admin/adminMerchant.c
 import * as adminRiderController from '../../controller/admin/adminRider.controller.js';
 import * as adminRiderAttendanceController from '../../controller/admin/adminRiderAttendance.controller.js';
 import * as adminPaymentController from '../../controller/admin/adminPayment.controller.js';
+import * as adminInvoiceController from '../../controller/admin/adminInvoice.controller.js';
 import * as adminVendorPayoutController from '../../controller/admin/adminVendorPayout.controller.js';
 import * as adminIssueController from '../../controller/admin/adminIssue.controller.js';
 import * as adminHelpSupportController from '../../controller/admin/adminHelpSupport.controller.js';
@@ -54,6 +55,19 @@ router.put('/users/:id', authenticate, isAdmin, adminUserController.updateAdminU
 router.delete('/users/:id', authenticate, isAdmin, adminUserController.deleteAdminUser);
 router.get('/dashboard', authenticate, isAdmin, adminDashboardController.getAdminDashboard);
 router.get('/payments', authenticate, adminPaymentController.getAdminPayments);
+router.get('/invoices', authenticate, isAdmin, adminInvoiceController.listAdminInvoices);
+router.get(
+  '/invoices/:orderId/download',
+  authenticate,
+  isAdmin,
+  adminInvoiceController.downloadAdminInvoice,
+);
+router.post(
+  '/invoices/bulk-download',
+  authenticate,
+  isAdmin,
+  adminInvoiceController.bulkDownloadAdminInvoices,
+);
 router.get('/vendor-payout/master', authenticate, isAdmin, adminVendorPayoutController.getVendorPayoutMaster);
 router.get(
   '/vendor-payout/master/:vendorId/orders',

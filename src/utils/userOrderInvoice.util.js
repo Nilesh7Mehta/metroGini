@@ -123,7 +123,6 @@ const buildOrderReceiptPdf = (data) =>
     const subtotal = formatMoney(data.subtotal_before_gst);
     const cgst = formatMoney(data.cgst);
     const sgst = formatMoney(data.sgst);
-    const gstTotal = formatMoney(data.gst);
     const hasGstBreakdown =
       data.subtotal_before_gst != null && data.gst != null;
     const isPaid = data.payment_status === 'paid' || data.is_paid === true;
@@ -221,11 +220,10 @@ const buildOrderReceiptPdf = (data) =>
     if (hasGstBreakdown) {
       row(doc, fonts, 'Taxable value', subtotal, y);
       y += 26;
+      // 18% GST shown as separate intra-state components (9% + 9%)
       row(doc, fonts, 'CGST (9%)', cgst, y);
       y += 26;
       row(doc, fonts, 'SGST (9%)', sgst, y);
-      y += 26;
-      row(doc, fonts, 'GST total (18%)', gstTotal, y);
       y += 26;
     }
     row(doc, fonts, 'Grand total (incl. GST)', total, y);

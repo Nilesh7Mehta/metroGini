@@ -123,7 +123,8 @@ export const buildOrderBillingPayload = (order) => {
         }
       : null,
     subtotal: String(taxableValue),
-    gst_label: 'GST (18%)',
+    // Prefer split components in UIs; gst remains total for math.
+    gst_label: 'CGST (9%) + SGST (9%)',
     gst: String(payableGst),
     cgst: String(gstParts.cgst),
     sgst: String(gstParts.sgst),

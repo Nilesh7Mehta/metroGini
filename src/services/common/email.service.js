@@ -214,6 +214,19 @@ const buildInvoiceReceiptEmailHtml = ({
   const payIconBg = isPaid ? "#0F9D58" : "#6A6A6A";
   const amountRowLabel = isPaid ? "Final amount paid" : "Amount due";
 
+  const resolvedCgst =
+    cgstAmount != null
+      ? cgstAmount
+      : gstAmount != null
+        ? Math.floor(Number(gstAmount) / 2)
+        : null;
+  const resolvedSgst =
+    sgstAmount != null
+      ? sgstAmount
+      : gstAmount != null
+        ? Number(gstAmount) - Math.floor(Number(gstAmount) / 2)
+        : null;
+
   const gstRows =
     subtotalBeforeGst != null && gstAmount != null
       ? `
@@ -223,15 +236,11 @@ const buildInvoiceReceiptEmailHtml = ({
         </tr>
         <tr>
           <td style="padding:10px 0;font-size:14px;color:#000000;">CGST (9%)</td>
-          <td style="padding:10px 0;font-size:14px;color:#000000;text-align:right;">${formatInr(cgstAmount)}</td>
+          <td style="padding:10px 0;font-size:14px;color:#000000;text-align:right;">${formatInr(resolvedCgst)}</td>
         </tr>
         <tr>
           <td style="padding:10px 0;font-size:14px;color:#000000;">SGST (9%)</td>
-          <td style="padding:10px 0;font-size:14px;color:#000000;text-align:right;">${formatInr(sgstAmount)}</td>
-        </tr>
-        <tr>
-          <td style="padding:10px 0;font-size:14px;color:#000000;">GST total (18%)</td>
-          <td style="padding:10px 0;font-size:14px;color:#000000;text-align:right;">${formatInr(gstAmount)}</td>
+          <td style="padding:10px 0;font-size:14px;color:#000000;text-align:right;">${formatInr(resolvedSgst)}</td>
         </tr>`
       : "";
 
