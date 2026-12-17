@@ -902,7 +902,10 @@ export const sendFullPaymentEmail = async ({
   const gstAmount = order?.gst != null ? Number(order.gst) : null;
   const cgstAmount = order?.cgst != null ? Number(order.cgst) : null;
   const sgstAmount = order?.sgst != null ? Number(order.sgst) : null;
-  const displayInvoiceId = invoiceId || (orderId ? `INV-ORD-${orderId}` : "—");
+  const displayInvoiceId =
+    invoiceId ||
+    order?.invoice_number ||
+    (orderId ? `INV-ORD-${orderId}` : "—");
 
   const paidAt = order?.payment_completed_at
     ? new Date(order.payment_completed_at)

@@ -4,6 +4,10 @@ import PDFDocument from 'pdfkit';
 import sql from '../config/db.js';
 import { buildOrderBillingPayload } from './orderBilling.util.js';
 import { splitGstComponents } from './price.util.js';
+import {
+  allocateOrderInvoiceNumber,
+  resolveOrderInvoiceId,
+} from './orderInvoiceNumber.util.js';
 
 const INVOICE_DIR = path.join(process.cwd(), 'uploads', 'order-invoices');
 const LOGO_PATH = path.join(process.cwd(), 'uploads', 'logo.png');
@@ -358,6 +362,7 @@ export const ensureUserOrderInvoiceFile = async (
       o.applied_coupon_id,
       o.payment_status,
       o.payment_completed_at,
+      o.invoice_number,
       o.clothes_count,
       o.actual_clothes_count,
       o.pickup_date,
@@ -400,7 +405,23 @@ export const ensureUserOrderInvoiceFile = async (
   }
 
   const order = rows[0];
-  const invoiceId = `INV-ORD-${order.id}`;
+
+  // Prefer stored sequential number; allocate on first PDF for paid orders.
+  let invoiceId = resolveOrderInvoiceId(order);
+  if (
+    String(order.payment_status || "").toLowerCase() === "paid" &&
+    !(order.invoice_number && String(order.invoice_number).trim())
+  ) {
+    const allocated = await allocateOrderInvoiceNumber(sql, order.id);
+    if (allocated) {
+      invoiceId = allocated;
+      order.invoice_number = allocated;
+    }
+  }
+  if (!invoiceId) {
+    invoiceId = `INV-ORD-${order.id}`;
+  }
+
   const filename = `order-${order.id}.pdf`;
   const absPath = path.join(INVOICE_DIR, filename);
   const publicPath = `/uploads/order-invoices/${filename}`;

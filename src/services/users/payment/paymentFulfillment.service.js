@@ -3,6 +3,7 @@ import { PAYMENT_STATUS, PAYMENT_TYPE } from "../../../utils/status.js";
 import { resolveVendorAndRider } from "./paymentAssignment.service.js";
 import { ADVANCE_AMOUNT, formatDate, throwHttpError } from "./razorpay.util.js";
 import { syncOrderAddressSnapshot } from "../../../utils/orderAddressSnapshot.util.js";
+import { allocateOrderInvoiceNumber } from "../../../utils/orderInvoiceNumber.util.js";
 
 export const isPaymentAlreadyProcessed = async (client, razorpayPaymentId) => {
   const { rows } = await client.query(
@@ -96,9 +97,12 @@ export const syncPaymentStatusAfterFinalBill = async (
     [orderId, PAYMENT_STATUS.PAID],
   );
 
+  const invoice_number = await allocateOrderInvoiceNumber(client, orderId);
+
   return {
     remaining_amount: 0,
     payment_status: PAYMENT_STATUS.PAID,
+    invoice_number,
   };
 };
 
@@ -244,12 +248,15 @@ export const fulfillRemainingPayment = async ({
     [orderId, PAYMENT_STATUS.PAID, paidAmount, finalTotal],
   );
 
+  const invoice_number = await allocateOrderInvoiceNumber(client, orderId);
+
   return {
     alreadyProcessed: false,
     payment_type: PAYMENT_TYPE.REMAINING,
     order_id: Number(orderId),
     user_id: order.user_id,
     paidAmount,
+    invoice_number,
   };
 };
 

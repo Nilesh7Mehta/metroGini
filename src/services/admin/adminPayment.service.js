@@ -199,6 +199,7 @@ const fetchOrders = async (
       COALESCE(o.address_snapshot->>'contact_number', uad.contact_number) AS receiver_contact_number,
       o.service_id,
       o.payment_status,
+      o.invoice_number,
       o.pickup_slot_id,
       o.pickup_date,
       o.created_at,
@@ -397,7 +398,10 @@ const mapTransaction = (order) => {
   return {
     id: Number(order.id),
     payment_id: formatPaymentId(order),
-    invoice_id: paymentStatus === 'paid' ? `INV-ORD-${order.id}` : null,
+    invoice_id:
+      paymentStatus === 'paid'
+        ? order.invoice_number || `INV-ORD-${order.id}`
+        : null,
     order_id: formatOrderId(order),
     order_ref: Number(order.id),
     order_db_id: Number(order.id),
