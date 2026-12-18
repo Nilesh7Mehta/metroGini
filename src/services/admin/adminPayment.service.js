@@ -259,7 +259,7 @@ const fetchOrders = async (
       AND o.status NOT IN ('draft', 'cancelled')
       AND ${orderZoneCityFilterSql(4, 5)}
       ${methodClause}
-    ORDER BY o.id DESC
+    ORDER BY COALESCE(o.booked_at, o.created_at) DESC, o.id DESC
     `,
     params,
   );

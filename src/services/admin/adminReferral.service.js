@@ -214,7 +214,7 @@ export const getAdminReferralDetailService = async (userId, query = {}) => {
        o.booked_at,
        o.delivery_completed_at,
        o.cancelled_at,
-       o.created_at AS order_created_at,
+       COALESCE(o.booked_at, o.created_at) AS order_created_at,
        o.applied_referral_code_id,
        s.name AS service_name,
        friend.id AS friend_user_id,
@@ -225,7 +225,7 @@ export const getAdminReferralDetailService = async (userId, query = {}) => {
        ${rewardStatusExpr} AS reward_status
      ${fromJoins}
      ${where}
-     ORDER BY o.created_at DESC, o.id DESC
+     ORDER BY COALESCE(o.booked_at, o.created_at) DESC, o.id DESC
      LIMIT $${listParams.length - 1} OFFSET $${listParams.length}`,
     listParams,
   );

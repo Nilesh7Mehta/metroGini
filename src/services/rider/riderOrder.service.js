@@ -89,7 +89,7 @@ export const fetchTodayOrders = async (rider_id, shift) => {
        AND o.pickup_date = CURRENT_DATE
        AND o.status IN ('out_for_pickup', 'pickup_in_progress','in_process' , 'picked_up')
        ${shiftFilter.sql}
-     ORDER BY o.id DESC`,
+     ORDER BY COALESCE(o.booked_at, o.created_at) DESC, o.id DESC`,
     [rider_id, ...shiftFilter.params],
   );
   return rows.map(attachOrderTimestamps);
@@ -150,7 +150,7 @@ export const fetchTodayDeliveryOrders = async (rider_id, shift) => {
        AND o.delivery_date = CURRENT_DATE
       AND o.status IN ('ready_for_delivery', 'out_for_delivery', 'delivered')
       ${shiftFilter.sql}
-     ORDER BY o.id DESC`,
+     ORDER BY COALESCE(o.booked_at, o.created_at) DESC, o.id DESC`,
     [rider_id, ...shiftFilter.params],
   );
   return rows.map(attachOrderTimestamps);
@@ -774,7 +774,7 @@ export const fetchOrderHistory = async (rider_id, query = {}) => {
         v.longitude AS vendor_longitude
      ${joins}
      WHERE ${where}
-     ORDER BY o.id DESC
+     ORDER BY COALESCE(o.booked_at, o.created_at) DESC, o.id DESC
      LIMIT $${index} OFFSET $${index + 1}`,
     [...values, limit, offset],
   );
@@ -910,7 +910,7 @@ const fetchMissedOrders = async (rider_id, query = {}, issueType) => {
        AND ${dateColumn} >= (CURRENT_DATE - INTERVAL '${interval}')::date
        AND ${dateColumn} < CURRENT_DATE
        AND o.status = ANY($2::text[])
-     ORDER BY o.id DESC`,
+     ORDER BY COALESCE(o.booked_at, o.created_at) DESC, o.id DESC`,
     [rider_id, statuses],
   );
 

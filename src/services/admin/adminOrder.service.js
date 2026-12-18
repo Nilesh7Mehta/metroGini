@@ -278,6 +278,11 @@ const isPickupOnDate = (order, dateStr) => toDateStr(order.pickup_date) === date
 const isDeliveryOnDate = (order, dateStr) =>
   toDateStr(order.delivery_date) === dateStr;
 
+const bookedTime = (order) => {
+  const t = new Date(order.booked_at || order.created_at).getTime();
+  return Number.isFinite(t) ? t : 0;
+};
+
 const isActiveOnDate = (order, dateStr) =>
   isPickupOnDate(order, dateStr) || isDeliveryOnDate(order, dateStr);
 
@@ -436,7 +441,10 @@ const mapAdminOrderRow = (order, selectedDate, shiftByPickupSlot) => {
     balance_collected: getBalanceCollected(order),
     balance_payable: amountConfirmed ? getBalancePayable(order) : null,
     scheduled_date: scheduledDate,
-    order_date: toDateStr(order.created_at) || toDateStr(order.pickup_date),
+    order_date:
+      toDateStr(order.booked_at || order.created_at) ||
+      toDateStr(order.pickup_date),
+    booked_at: toIsoDateTime(order.booked_at),
     created_at: toIsoDateTime(order.created_at),
     pickup_date: toDateStr(order.pickup_date),
     delivery_date: toDateStr(order.delivery_date),
@@ -505,6 +513,7 @@ const fetchOrdersForRange = async ({
       o.pickup_date,
       o.delivery_date,
       o.created_at,
+      o.booked_at,
       o.status,
       o.payment_status,
       o.estimated_weight_min,
@@ -581,7 +590,7 @@ const fetchOrdersForRange = async ({
     WHERE ${scopeClause}
       AND ${orderZoneCityFilterSql(3, 4)}
       ${shiftClause}
-    ORDER BY o.id DESC
+    ORDER BY COALESCE(o.booked_at, o.created_at) DESC, o.id DESC
     `,
     params,
   );
@@ -684,7 +693,9 @@ export const getAdminOrdersService = async (query = {}) => {
     ? orders
       .filter((order) => attentionDates.has(order.id))
       .sort((a, b) =>
-        orderDateFor(b).localeCompare(orderDateFor(a)) || Number(b.id) - Number(a.id))
+        orderDateFor(b).localeCompare(orderDateFor(a)) ||
+        bookedTime(b) - bookedTime(a) ||
+        Number(b.id) - Number(a.id))
     : orders.filter((order) => isActiveOnDate(order, selectedDate));
 
   const paymentStatus = String(query.payment_status || '').trim().toLowerCase();
@@ -1085,6 +1096,11 @@ export const getAdminOrderDetailsService = async (orderId) => {
   return {
     id: order.id,
     order_id: order.order_code || `ORD-${String(order.id).padStart(3, '0')}`,
+    order_date:
+      toDateStr(order.booked_at || order.created_at) ||
+      toDateStr(order.pickup_date),
+    booked_at: toIsoDateTime(order.booked_at),
+    created_at: toIsoDateTime(order.created_at),
     status: getAdminDisplayStatus(order.status),
     payment_status: order.payment_status || 'pending',
     batch: {

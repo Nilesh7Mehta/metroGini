@@ -448,7 +448,7 @@ const fetchRiderScheduleOrders = async ({
       LIMIT 1
     ) oc ON TRUE
     WHERE ${conditions.join(' AND ')}
-    ORDER BY o.id DESC
+    ORDER BY COALESCE(o.booked_at, o.created_at) DESC, o.id DESC
     `,
     params,
   );
@@ -1155,7 +1155,7 @@ const fetchRiderOrders = async ({ riderId, start, end, orderStatus }) => {
       AND o.pickup_date BETWEEN $2::date AND $3::date
       AND o.status NOT IN ('draft')
       ${statusClause}
-    ORDER BY o.id DESC
+    ORDER BY COALESCE(o.booked_at, o.created_at) DESC, o.id DESC
     `,
     params,
   );
@@ -1218,7 +1218,7 @@ const fetchRiderTodayOrders = async (riderIds) => {
     WHERE o.assigned_rider_id = ANY($1::int[])
       AND o.pickup_date = CURRENT_DATE
       AND o.status NOT IN ('draft')
-    ORDER BY o.id DESC
+    ORDER BY COALESCE(o.booked_at, o.created_at) DESC, o.id DESC
     `,
     [riderIds],
   );
@@ -1395,7 +1395,7 @@ export const getAdminRiderOrderHistoryService = async (rawId) => {
   const { rows } = await sql.query(
     `SELECT id FROM orders
      WHERE assigned_rider_id = $1 AND status NOT IN ('draft', 'cancelled')
-     ORDER BY created_at DESC, id DESC`,
+     ORDER BY COALESCE(booked_at, created_at) DESC, id DESC`,
     [riderId],
   );
 

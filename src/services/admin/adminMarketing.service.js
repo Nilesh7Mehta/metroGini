@@ -222,7 +222,7 @@ const fetchCustomerMetrics = async (pincodeGroupId, cityId) => {
             FILTER (WHERE o.status NOT IN ('draft', 'cancelled')),
           0
         ) AS total_spend,
-        MAX(COALESCE(o.delivered_at, o.created_at))
+        MAX(COALESCE(o.delivered_at, o.booked_at, o.created_at))
           FILTER (WHERE o.status NOT IN ('draft', 'cancelled')) AS last_order_date
       FROM orders o
       ${ORDER_ZONE_JOINS}
@@ -235,13 +235,13 @@ const fetchCustomerMetrics = async (pincodeGroupId, cityId) => {
         o.user_id,
         o.id AS last_order_id,
         o.order_code,
-        COALESCE(o.delivered_at, o.created_at) AS last_order_date
+        COALESCE(o.delivered_at, o.booked_at, o.created_at) AS last_order_date
       FROM orders o
       ${ORDER_ZONE_JOINS}
       WHERE o.user_id IS NOT NULL
         AND o.status NOT IN ('draft', 'cancelled')
         AND ${orderZoneCityFilterSql(1, 2)}
-      ORDER BY o.user_id, COALESCE(o.delivered_at, o.created_at) DESC, o.id DESC
+      ORDER BY o.user_id, COALESCE(o.delivered_at, o.booked_at, o.created_at) DESC, o.id DESC
     ),
     draft_carts AS (
       SELECT DISTINCT ON (o.user_id)

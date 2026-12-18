@@ -126,7 +126,7 @@ export const getAdminCustomerOrdersService = async (rawId) => {
   const { rows } = await sql.query(
     `SELECT id FROM orders
      WHERE user_id = $1 AND status <> 'draft'
-     ORDER BY created_at DESC, id DESC`,
+     ORDER BY COALESCE(booked_at, created_at) DESC, id DESC`,
     [userId],
   );
 

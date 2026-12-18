@@ -112,7 +112,7 @@ const fetchDashboardMetrics = async (
     user_last_order AS (
       SELECT
         o.user_id,
-        MAX(COALESCE(o.delivered_at, o.created_at)) AS last_order_at
+        MAX(COALESCE(o.delivered_at, o.booked_at, o.created_at)) AS last_order_at
       FROM orders o
       WHERE o.user_id IS NOT NULL
         AND o.status NOT IN ('draft', 'cancelled')
@@ -257,7 +257,7 @@ const fetchInactiveUsersList = async (
     user_last_order AS (
       SELECT
         o.user_id,
-        MAX(COALESCE(o.delivered_at, o.created_at)) AS last_order_at
+        MAX(COALESCE(o.delivered_at, o.booked_at, o.created_at)) AS last_order_at
       FROM orders o
       WHERE o.user_id IS NOT NULL
         AND o.status NOT IN ('draft', 'cancelled')
@@ -403,7 +403,8 @@ const mapOrderListRow = (row) => ({
   status: row.status,
   payment_status: row.payment_status || 'pending',
   total_amount: Math.round(Number(row.total_amount) || 0),
-  created_at: toIsoOrNull(row.created_at),
+  booked_at: toIsoOrNull(row.booked_at),
+  created_at: toIsoOrNull(row.booked_at || row.created_at),
   vendor_name: row.vendor_name || null,
   rider_name: row.rider_name || null,
 });
@@ -427,6 +428,7 @@ const fetchDashboardOrdersList = async (
       o.order_code,
       o.status,
       o.payment_status,
+      o.booked_at,
       o.created_at,
       COALESCE(o.final_total, o.estimated_total, 0) AS total_amount,
       u.full_name AS customer_name,
@@ -442,7 +444,7 @@ const fetchDashboardOrdersList = async (
       AND ($1::date IS NULL OR o.created_at::date >= $1::date)
       AND ($2::date IS NULL OR o.created_at::date <= $2::date)
       AND ${orderZoneCityFilterSql(3, 4)}
-    ORDER BY o.created_at DESC, o.id DESC
+    ORDER BY COALESCE(o.booked_at, o.created_at) DESC, o.id DESC
     `,
     [dateFrom, dateTo, pincodeGroupId, cityId],
   );

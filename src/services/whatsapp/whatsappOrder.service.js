@@ -46,7 +46,7 @@ export const getActiveOrderByMobile = async ({ mobile }) => {
     INNER JOIN orders o ON o.user_id = u.id
     WHERE u.mobile = $1
       AND o.status = ANY($2::text[])
-    ORDER BY o.id DESC
+    ORDER BY COALESCE(o.booked_at, o.created_at) DESC, o.id DESC
     LIMIT 1
     `,
     [normalized, ACTIVE_STATUSES],

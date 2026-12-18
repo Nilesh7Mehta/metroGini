@@ -583,7 +583,7 @@ const fetchVendorTaskOrders = async (vendor_id, taskDeadline) => {
       AND o.vendor_received_at IS NOT NULL
       AND o.delivery_date = $2::date
       AND o.status = ANY($3::text[])
-    ORDER BY o.id DESC
+    ORDER BY COALESCE(o.booked_at, o.created_at) DESC, o.id DESC
     `,
     [vendor_id, taskDeadline.date, TASK_ACTIVE_STATUSES],
   );
@@ -1444,7 +1444,7 @@ export const getVendorOrdersService = async (vendor_id, selectedDate, query = {}
       AND o.pickup_date = $2::date
       AND o.pickup_slot_id = ANY($3::int[])
       AND o.status NOT IN ('draft', 'cancelled')
-    ORDER BY o.id DESC
+    ORDER BY COALESCE(o.booked_at, o.created_at) DESC, o.id DESC
     `,
     [vendor_id, date, pickupShiftSlotIds],
   );

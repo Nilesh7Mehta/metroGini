@@ -564,7 +564,7 @@ const fetchMerchantScheduleOrders = async ({
       LIMIT 1
     ) oc ON TRUE
     WHERE ${conditions.join(' AND ')}
-    ORDER BY o.id DESC
+    ORDER BY COALESCE(o.booked_at, o.created_at) DESC, o.id DESC
     `,
     params,
   );
@@ -766,7 +766,7 @@ const fetchMerchantOrders = async ({
       LIMIT 1
     ) ir ON TRUE
     WHERE ${conditions.join(' AND ')}
-    ORDER BY o.id DESC
+    ORDER BY COALESCE(o.booked_at, o.created_at) DESC, o.id DESC
     `,
     params,
   );

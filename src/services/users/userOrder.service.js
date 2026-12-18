@@ -1591,7 +1591,7 @@ export const getUserOrdersService = async ({
     };
     if (intervalMap[normalizedTime]) {
       whereConditions.push(
-        `o.created_at >= NOW() - INTERVAL '${intervalMap[normalizedTime]}'`,
+        `COALESCE(o.booked_at, o.created_at) >= NOW() - INTERVAL '${intervalMap[normalizedTime]}'`,
       );
     }
   }
@@ -1622,7 +1622,7 @@ export const getUserOrdersService = async ({
      LEFT JOIN time_slots pickup_slot ON o.pickup_slot_id=pickup_slot.id
      LEFT JOIN time_slots delivery_slot ON o.delivery_slot_id=delivery_slot.id
      WHERE ${whereClause}
-     ORDER BY o.id DESC
+     ORDER BY COALESCE(o.booked_at, o.created_at) DESC, o.id DESC
      LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`,
     [...values, limit, offset],
   );
@@ -1663,7 +1663,7 @@ export const getCurrentUserOrdersService = async ({ user_id, limit = 3 }) => {
      LEFT JOIN time_slots delivery_slot ON o.delivery_slot_id = delivery_slot.id
      WHERE o.user_id = $1
        AND o.status = ANY($2)
-     ORDER BY o.id DESC
+     ORDER BY COALESCE(o.booked_at, o.created_at) DESC, o.id DESC
      LIMIT $3`,
     [user_id, CURRENT_ORDER_STATUSES, limit],
   );
