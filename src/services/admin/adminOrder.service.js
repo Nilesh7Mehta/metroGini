@@ -18,6 +18,7 @@ const VALID_SHIFTS = ['morning', 'evening'];
 const SERVICE_CONFIG = {
   1: { key: 'wash_by_kilo' },
   2: { key: 'dry_clean' },
+  3: { key: 'wash_by_bucket' },
 };
 
 const PICKUP_COMPLETED_STATUSES = [
@@ -155,6 +156,17 @@ const getEstimatedKg = (min, max) => {
 
 const getServiceKey = (serviceId) =>
   SERVICE_CONFIG[Number(serviceId)]?.key || 'wash_by_kilo';
+
+/** Pack info for bucket orders (name comes from `buckets`, so admin edits are reflected). */
+const buildBucketInfo = (order) => {
+  if (order.bucket_id == null || order.bucket_id === '') return null;
+  return {
+    id: Number(order.bucket_id),
+    name: order.bucket_name || null,
+    clothes_count:
+      order.bucket_clothes_count != null ? Number(order.bucket_clothes_count) : null,
+  };
+};
 
 const getAdminDisplayStatus = (status) => {
   if (status === 'in_process') return 'in_processing';
@@ -410,6 +422,7 @@ const mapAdminOrderRow = (order, selectedDate, shiftByPickupSlot) => {
     vendor_name: order.vendor_name || null,
     vendor_contact_number: order.vendor_contact_number || null,
     service_type: getServiceKey(order.service_id),
+    bucket: buildBucketInfo(order),
     status: getAdminDisplayStatus(order.status),
     payment_status: order.payment_status || 'pending',
     shift,
@@ -522,6 +535,9 @@ const fetchOrdersForRange = async ({
       o.actual_clothes_count,
       o.clothes_count,
       o.service_id,
+      o.bucket_id,
+      bk.name AS bucket_name,
+      bk.clothes_count AS bucket_clothes_count,
       o.estimated_total,
       o.final_total,
       o.amount_paid,
@@ -565,6 +581,7 @@ const fetchOrdersForRange = async ({
     LEFT JOIN vendors v ON v.id = o.vendor_id
     LEFT JOIN coupons c ON c.id = o.applied_coupon_id
     LEFT JOIN referral_codes rc ON rc.id = o.applied_referral_code_id
+    LEFT JOIN buckets bk ON bk.id = o.bucket_id
     ${ORDER_ZONE_JOINS}
     LEFT JOIN (
       SELECT
@@ -876,6 +893,7 @@ const fetchAdminOrderById = async (orderId) => {
       o.order_code,
       o.user_id,
       o.service_id,
+      o.bucket_id,
       o.status,
       o.payment_status,
       o.pickup_slot_id,
@@ -938,6 +956,8 @@ const fetchAdminOrderById = async (orderId) => {
       u.email AS customer_email,
       s.name AS service_name,
       st.name AS service_type_name,
+      bk.name AS bucket_name,
+      bk.clothes_count AS bucket_clothes_count,
       pickup_ts.shift_name AS pickup_shift_name,
       delivery_ts.shift_name AS delivery_shift_name,
       r.full_name AS rider_name,
@@ -962,6 +982,7 @@ const fetchAdminOrderById = async (orderId) => {
     JOIN users u ON o.user_id = u.id
     JOIN services s ON o.service_id = s.id
     LEFT JOIN service_types st ON o.service_type_id = st.id
+    LEFT JOIN buckets bk ON bk.id = o.bucket_id
     LEFT JOIN time_slots pickup_ts ON o.pickup_slot_id = pickup_ts.id
     LEFT JOIN time_slots delivery_ts ON o.delivery_slot_id = delivery_ts.id
     LEFT JOIN riders r ON o.assigned_rider_id = r.id
@@ -1111,6 +1132,7 @@ export const getAdminOrderDetailsService = async (orderId) => {
     service: {
       name: order.service_name,
       category: formatServiceCategory(order.service_type_name),
+      bucket: buildBucketInfo(order),
     },
     customer_booking: {
       customer_name: order.customer_name,

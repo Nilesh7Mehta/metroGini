@@ -12,6 +12,7 @@ import newUserPaymentRouter from './routes/users/userPayment.router.js'
 import newRiderRouter from './routes/rider/rider.router.js';
 import riderOrderRoute from './routes/rider/riderOrder.router.js';
 import riderAttendanceRoute from './routes/rider/riderAttendance.router.js';
+import riderIncentiveRoute from './routes/rider/riderIncentive.router.js';
 import newVendorRoute from './routes/vendor/vendor.router.js';
 import newVendorOrderRoute from './routes/vendor/vendorOrder.router.js';
 import vendorNotificationRoute from './routes/vendor/vendorNotification.router.js';
@@ -100,6 +101,7 @@ app.use('/api/admin', newAdminRouter);
 app.use('/api/rider' , newRiderRouter);
 app.use('/api/rider/order' , riderOrderRoute);
 app.use('/api/rider/attendance', riderAttendanceRoute);
+app.use('/api/rider/incentives', riderIncentiveRoute);
 app.use('/api/vendor' , newVendorRoute);
 app.use('/api/vendor/order' , newVendorOrderRoute);
 app.use('/api/vendor/notifications', vendorNotificationRoute);

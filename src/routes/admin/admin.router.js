@@ -7,6 +7,7 @@ import * as adminOrderController from '../../controller/admin/adminOrder.control
 import * as adminMerchantController from '../../controller/admin/adminMerchant.controller.js';
 import * as adminRiderController from '../../controller/admin/adminRider.controller.js';
 import * as adminRiderAttendanceController from '../../controller/admin/adminRiderAttendance.controller.js';
+import * as adminRiderIncentiveController from '../../controller/admin/adminRiderIncentive.controller.js';
 import * as adminPaymentController from '../../controller/admin/adminPayment.controller.js';
 import * as adminInvoiceController from '../../controller/admin/adminInvoice.controller.js';
 import * as adminVendorPayoutController from '../../controller/admin/adminVendorPayout.controller.js';
@@ -118,6 +119,12 @@ router.put('/merchants/:id', authenticate, adminMerchantController.updateAdminMe
 router.get('/merchants/:id', authenticate, adminMerchantController.getAdminMerchantDetails);
 router.get('/rider-attendance', adminRiderAttendanceController.getAttendanceByDate);
 router.get('/rider-attendance/riders/:id', adminRiderAttendanceController.getAttendanceHistory);
+// Rider monthly incentives (zone-wise rates)
+router.get('/rider-incentives/zone-rates', adminRiderIncentiveController.getZoneRates);
+router.put('/rider-incentives/zone-rates', adminRiderIncentiveController.updateZoneRates);
+router.get('/rider-incentives', adminRiderIncentiveController.listRiderIncentives);
+router.get('/rider-incentives/riders/:riderId', adminRiderIncentiveController.getRiderIncentiveDetail);
+router.post('/rider-incentives/riders/:riderId/pay', adminRiderIncentiveController.payRiderIncentive);
 router.get('/riders', authenticate, adminRiderController.getAdminRiders);
 router.post('/riders', authenticate, adminRiderController.createAdminRider);
 router.get('/riders/overview', authenticate, adminRiderController.getAdminRidersOverview);
