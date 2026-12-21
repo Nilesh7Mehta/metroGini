@@ -1343,14 +1343,18 @@ export const orderDashboardService = async (vendor_id, filter = 'today') => {
     SELECT
       o.id,
       o.service_id,
+      o.bucket_id,
       o.status,
       o.estimated_weight_min,
       o.estimated_weight_max,
       o.actual_weight,
       o.actual_clothes_count,
       o.clothes_count,
+      s.code AS service_code,
+      s.name AS service_name,
       st.name AS service_type_name
     FROM orders o
+    LEFT JOIN services s ON s.id = o.service_id
     LEFT JOIN service_types st ON o.service_type_id = st.id
     WHERE o.vendor_id = $1
       AND o.vendor_received_at::date BETWEEN $2::date AND $3::date
