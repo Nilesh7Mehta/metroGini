@@ -28,11 +28,6 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const DAYS_WINDOW = 7;
 const VALID_SHIFTS = ['morning', 'evening'];
 
-const SERVICE_CONFIG = {
-  1: { key: 'wash_by_kilo' },
-  2: { key: 'dry_clean' },
-};
-
 const PICKUP_COMPLETED_STATUSES = [
   'picked_up',
   'in_process',
@@ -118,8 +113,9 @@ const parseOptionalShift = (value) => {
   return shift;
 };
 
-const getServiceKey = (serviceId) =>
-  SERVICE_CONFIG[Number(serviceId)]?.key || 'wash_by_kilo';
+const getServiceKey = (order) =>
+  (order?.service_code ? String(order.service_code).trim().toLowerCase() : null) ||
+  'wash_by_kilo';
 
 const getAdminDisplayStatus = (status) => {
   if (status === 'in_process') return 'in_processing';
@@ -285,7 +281,8 @@ const mapRiderOrderRow = (order, selectedDate, shiftByPickupSlot = {}) => {
     order_id: order.order_code || `ORD-${String(order.id).padStart(3, '0')}`,
     customer_id: formatCustomerId(order.user_id),
     customer_name: order.customer_name || null,
-    service_type: getServiceKey(order.service_id),
+    service_type: getServiceKey(order),
+    service_name: order.service_name || null,
     status: getAdminDisplayStatus(order.status),
     shift,
     issue_type: resolveIssueType(order),
@@ -410,6 +407,8 @@ const fetchRiderScheduleOrders = async ({
       o.delivery_date,
       o.status,
       o.service_id,
+      s.code AS service_code,
+      s.name AS service_name,
       o.estimated_weight_min,
       o.estimated_weight_max,
       o.actual_weight,
@@ -429,6 +428,7 @@ const fetchRiderScheduleOrders = async ({
       oc.reason_type AS cancel_reason_type
     FROM orders o
     LEFT JOIN users u ON u.id = o.user_id
+    LEFT JOIN services s ON s.id = o.service_id
     LEFT JOIN service_types st ON o.service_type_id = st.id
     LEFT JOIN time_slots ts ON o.pickup_slot_id = ts.id
     LEFT JOIN vendors v ON v.id = o.vendor_id

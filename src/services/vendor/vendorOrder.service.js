@@ -32,18 +32,16 @@ const TASK_ACTIVE_STATUSES = [
 // Once mark-ready is done, vendor work for that batch is complete.
 const TASK_VENDOR_PENDING_STATUSES = ['in_process', 'order_finalized'];
 
-const SERVICE_CONFIG = {
-  1: {
-    id: 'wash_by_kilo',
-    type: 'Wash By Kilo',
-    image: '/assets/images/wash.png',
-  },
-  2: {
-    id: 'dry_clean',
-    type: 'Dry Clean',
-    image: '/assets/images/dry-clean.png',
-  },
+const SERVICE_IMAGE_FALLBACK = {
+  wash_by_kilo: '/assets/images/wash.png',
+  dry_clean: '/assets/images/dry-clean.png',
+  wash_by_bucket: '/assets/images/wash.png',
 };
+
+const getServiceCode = (order) =>
+  (order?.service_code ? String(order.service_code).trim().toLowerCase() : null) ||
+  (order?.bucket_id != null ? 'wash_by_bucket' : null) ||
+  (Number(order?.service_id) === 2 ? 'dry_clean' : 'wash_by_kilo');
 
 const hasConfirmedClothes = (order) => {
   const count = order.actual_clothes_count;
@@ -150,9 +148,15 @@ const getClassificationStatus = (order) => {
   return 'pending';
 };
 
-const getServiceDisplayImage = (serviceId, dbImage) => {
-  const config = SERVICE_CONFIG[Number(serviceId)];
-  return config?.image || dbImage || null;
+const getServiceDisplayImage = (serviceCodeOrId, dbImage) => {
+  if (dbImage) return dbImage;
+  const key =
+    typeof serviceCodeOrId === 'string'
+      ? serviceCodeOrId.toLowerCase()
+      : Number(serviceCodeOrId) === 2
+        ? 'dry_clean'
+        : 'wash_by_kilo';
+  return SERVICE_IMAGE_FALLBACK[key] || null;
 };
 
 const formatDisplayOrderId = (order) =>
@@ -337,9 +341,10 @@ const getTaskListStatus = (order) => {
 };
 
 const mapTaskOrderToListItem = (order) => {
-  const serviceConfig = SERVICE_CONFIG[order.service_id] || {
-    image: order.service_image || null,
-  };
+  const serviceImage = getServiceDisplayImage(
+    getServiceCode(order),
+    order.service_image,
+  );
   const is_rescheduled = Boolean(order.is_rescheduled);
   const delivery_date = formatPgDate(order.delivery_date);
   const previous_delivery_date = formatPgDate(order.previous_delivery_date);
@@ -349,7 +354,7 @@ const mapTaskOrderToListItem = (order) => {
     customer: `CUST${String(order.user_id).padStart(3, '0')}`,
     type: isExpressOrder(order.service_type_name) ? 'Express' : 'Regular',
     details: buildOrderDetails(order),
-    image: serviceConfig.image || order.service_image,
+    image: serviceImage,
     status: getTaskListStatus(order),
     pickup_date: formatPgDate(order.pickup_date),
     delivery_date,
@@ -573,7 +578,9 @@ const fetchVendorTaskOrders = async (vendor_id, taskDeadline) => {
       TO_CHAR(o.delivery_date, 'YYYY-MM-DD') AS delivery_date,
       COALESCE(o.is_rescheduled, false) AS is_rescheduled,
       TO_CHAR(o.previous_delivery_date, 'YYYY-MM-DD') AS previous_delivery_date,
+      s.code AS service_code,
       s.name AS service_name,
+      o.bucket_id,
       s.image AS service_image,
       st.name AS service_type_name
     FROM orders o
@@ -806,7 +813,10 @@ const getHistoryOrderDate = (order) =>
   );
 
 const mapHistoryOrderToListItem = (order) => {
-  const serviceConfig = SERVICE_CONFIG[order.service_id] || {};
+  const serviceConfig = {
+    type: order.service_name || null,
+    image: getServiceDisplayImage(getServiceCode(order), order.service_image),
+  };
   const shiftType = resolveShiftTypeKey(order.pickup_shift_name);
   const shiftLabel = shiftType
     ? shiftType.charAt(0).toUpperCase() + shiftType.slice(1)
@@ -984,7 +994,9 @@ export const getVendorHistoryOrdersService = async (vendor_id, query = {}) => {
       o.vendor_received_at::date AS history_date,
       COALESCE(o.is_rescheduled, false) AS is_rescheduled,
       TO_CHAR(o.previous_delivery_date, 'YYYY-MM-DD') AS previous_delivery_date,
+      s.code AS service_code,
       s.name AS service_name,
+      o.bucket_id,
       s.image AS service_image,
       st.name AS service_type_name,
       pts.shift_name AS pickup_shift_name
@@ -1061,9 +1073,10 @@ const buildOrderDetails = (order) => {
 };
 
 const mapOrderToListItem = (order) => {
-  const serviceConfig = SERVICE_CONFIG[order.service_id] || {
-    image: order.service_image || null,
-  };
+  const serviceImage = getServiceDisplayImage(
+    getServiceCode(order),
+    order.service_image,
+  );
 
   const typeLabel = isExpressOrder(order.service_type_name)
     ? 'Express'
@@ -1074,7 +1087,7 @@ const mapOrderToListItem = (order) => {
     customer: `CUST${String(order.user_id).padStart(3, '0')}`,
     type: typeLabel,
     details: buildOrderDetails(order),
-    image: serviceConfig.image || order.service_image,
+    image: serviceImage,
     status: getVendorOperationalStatus(order),
     pickup_completed_at: formatDateTime(order.pickup_completed_at),
     delivery_completed_at: formatDateTime(order.delivery_completed_at),
@@ -1082,15 +1095,16 @@ const mapOrderToListItem = (order) => {
 };
 
 const buildServiceBatchOverview = (orders) => {
-  const washOrders = orders.filter((o) => Number(o.service_id) === 1);
-  const dryOrders = orders.filter((o) => Number(o.service_id) === 2);
+  const washOrders = orders.filter((o) => getServiceCode(o) === 'wash_by_kilo');
+  const bucketOrders = orders.filter((o) => getServiceCode(o) === 'wash_by_bucket');
+  const dryOrders = orders.filter((o) => getServiceCode(o) === 'dry_clean');
 
   const services = [];
 
   if (washOrders.length) {
     services.push({
-      id: SERVICE_CONFIG[1].id,
-      type: SERVICE_CONFIG[1].type,
+      id: 'wash_by_kilo',
+      type: washOrders[0].service_name || 'Wash By Kilo',
       estimated_kg: parseFloat(
         washOrders
           .reduce(
@@ -1113,10 +1127,30 @@ const buildServiceBatchOverview = (orders) => {
     });
   }
 
+  if (bucketOrders.length) {
+    services.push({
+      id: 'wash_by_bucket',
+      type: bucketOrders[0].service_name || 'Wash By Bucket',
+      total_items: bucketOrders.reduce(
+        (sum, o) => sum + Number(o.actual_clothes_count || o.clothes_count || 0),
+        0,
+      ),
+      final_kg: parseFloat(
+        bucketOrders
+          .reduce((sum, o) => sum + Number(o.actual_weight || 0), 0)
+          .toFixed(1),
+      ),
+      regular_orders: bucketOrders.filter((o) => !isExpressOrder(o.service_type_name))
+        .length,
+      express_orders: bucketOrders.filter((o) => isExpressOrder(o.service_type_name))
+        .length,
+    });
+  }
+
   if (dryOrders.length) {
     services.push({
-      id: SERVICE_CONFIG[2].id,
-      type: SERVICE_CONFIG[2].type,
+      id: 'dry_clean',
+      type: dryOrders[0].service_name || 'Dry Clean',
       total_items: dryOrders.reduce(
         (sum, o) => sum + Number(o.clothes_count || 0),
         0,
@@ -1135,23 +1169,32 @@ const buildDashboardBatchServices = (orders) => {
   const filled = buildServiceBatchOverview(orders);
   const byId = Object.fromEntries(filled.map((s) => [s.id, s]));
 
-  return [
+  const cards = [
     byId.wash_by_kilo || {
-      id: SERVICE_CONFIG[1].id,
-      type: SERVICE_CONFIG[1].type,
+      id: 'wash_by_kilo',
+      type: 'Wash By Kilo',
       estimated_kg: 0,
       final_kg: 0,
       regular_orders: 0,
       express_orders: 0,
     },
+  ];
+
+  if (byId.wash_by_bucket) {
+    cards.push(byId.wash_by_bucket);
+  }
+
+  cards.push(
     byId.dry_clean || {
-      id: SERVICE_CONFIG[2].id,
-      type: SERVICE_CONFIG[2].type,
+      id: 'dry_clean',
+      type: 'Dry Clean',
       total_items: 0,
       regular_orders: 0,
       express_orders: 0,
     },
-  ];
+  );
+
+  return cards;
 };
 
 const buildOperationalDistribution = (orders) => ({
@@ -1434,7 +1477,9 @@ export const getVendorOrdersService = async (vendor_id, selectedDate, query = {}
       o.service_id,
       o.pickup_completed_at,
       o.delivery_completed_at,
+      s.code AS service_code,
       s.name AS service_name,
+      o.bucket_id,
       s.image AS service_image,
       st.name AS service_type_name
     FROM orders o
@@ -1486,7 +1531,9 @@ export const getOrderDetailsService = async (vendor_id, order_id) => {
       o.vendor_request_markup,
       o.vendor_revenue,
       o.vendor_amount_per_kg,
+      s.code AS service_code,
       s.name AS service_name,
+      o.bucket_id,
       s.image AS service_image,
       st.name AS service_type_name,
       TO_CHAR(o.pickup_date, 'YYYY-MM-DD') AS pickup_date,

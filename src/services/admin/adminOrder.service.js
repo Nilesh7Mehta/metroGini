@@ -15,12 +15,6 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const DAYS_WINDOW = 7;
 const VALID_SHIFTS = ['morning', 'evening'];
 
-const SERVICE_CONFIG = {
-  1: { key: 'wash_by_kilo' },
-  2: { key: 'dry_clean' },
-  3: { key: 'wash_by_bucket' },
-};
-
 const PICKUP_COMPLETED_STATUSES = [
   'picked_up',
   'in_process',
@@ -154,8 +148,9 @@ const getEstimatedKg = (min, max) => {
   return parseFloat((weightMax || weightMin || 0).toFixed(1));
 };
 
-const getServiceKey = (serviceId) =>
-  SERVICE_CONFIG[Number(serviceId)]?.key || 'wash_by_kilo';
+const getServiceKey = (order) =>
+  (order?.service_code ? String(order.service_code).trim().toLowerCase() : null) ||
+  'wash_by_kilo';
 
 /** Pack info for bucket orders (name comes from `buckets`, so admin edits are reflected). */
 const buildBucketInfo = (order) => {
@@ -421,7 +416,8 @@ const mapAdminOrderRow = (order, selectedDate, shiftByPickupSlot) => {
     receiver_contact_number: order.receiver_contact_number || null,
     vendor_name: order.vendor_name || null,
     vendor_contact_number: order.vendor_contact_number || null,
-    service_type: getServiceKey(order.service_id),
+    service_type: getServiceKey(order),
+    service_name: order.service_name || null,
     bucket: buildBucketInfo(order),
     status: getAdminDisplayStatus(order.status),
     payment_status: order.payment_status || 'pending',
@@ -535,6 +531,8 @@ const fetchOrdersForRange = async ({
       o.actual_clothes_count,
       o.clothes_count,
       o.service_id,
+      s.code AS service_code,
+      s.name AS service_name,
       o.bucket_id,
       bk.name AS bucket_name,
       bk.clothes_count AS bucket_clothes_count,
@@ -576,6 +574,7 @@ const fetchOrdersForRange = async ({
       oc.reason_type AS cancel_reason_type
     FROM orders o
     LEFT JOIN users u ON u.id = o.user_id
+    LEFT JOIN services s ON s.id = o.service_id
     LEFT JOIN time_slots pickup_ts ON pickup_ts.id = o.pickup_slot_id
     LEFT JOIN riders r ON r.id = o.assigned_rider_id
     LEFT JOIN vendors v ON v.id = o.vendor_id

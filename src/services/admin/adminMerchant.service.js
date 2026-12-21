@@ -73,11 +73,6 @@ const ACTIVE_VENDOR_STATUSES = [
   'out_for_delivery',
 ];
 
-const SERVICE_CONFIG = {
-  1: { key: 'wash_by_kilo' },
-  2: { key: 'dry_clean' },
-};
-
 const formatDate = (date) => date.toLocaleDateString('en-CA');
 
 const parseMerchantId = (raw) => {
@@ -238,8 +233,9 @@ const getEstimatedKg = (min, max) => {
   return parseFloat((weightMax || weightMin || 0).toFixed(1));
 };
 
-const getServiceKey = (serviceId) =>
-  SERVICE_CONFIG[Number(serviceId)]?.key || 'wash_by_kilo';
+const getServiceKey = (order) =>
+  (order?.service_code ? String(order.service_code).trim().toLowerCase() : null) ||
+  'wash_by_kilo';
 
 const getAdminDisplayStatus = (status) => {
   if (status === 'in_process') return 'in_processing';
@@ -433,7 +429,8 @@ const mapMerchantOrder = (order, selectedDate, shiftByPickupSlot = {}) => {
     order_id: order.order_code || `ORD-${String(order.id).padStart(3, '0')}`,
     customer_id: formatCustomerId(order.user_id),
     customer_name: order.customer_name || null,
-    service_type: getServiceKey(order.service_id),
+    service_type: getServiceKey(order),
+    service_name: order.service_name || null,
     status: getAdminDisplayStatus(order.status),
     shift,
     issue_type: resolveIssueType(order),
@@ -530,6 +527,9 @@ const fetchMerchantScheduleOrders = async ({
       o.delivery_date,
       o.status,
       o.service_id,
+      s.code AS service_code,
+      s.name AS service_name,
+      o.bucket_id,
       o.estimated_weight_min,
       o.estimated_weight_max,
       o.actual_weight,
@@ -546,6 +546,7 @@ const fetchMerchantScheduleOrders = async ({
       oc.reason_type AS cancel_reason_type
     FROM orders o
     LEFT JOIN users u ON u.id = o.user_id
+    LEFT JOIN services s ON s.id = o.service_id
     LEFT JOIN service_types st ON o.service_type_id = st.id
     LEFT JOIN time_slots ts ON o.pickup_slot_id = ts.id
     ${ORDER_ZONE_JOINS}
@@ -590,8 +591,11 @@ const getOrderPieces = (orders) =>
   );
 
 const buildWorkloads = (orders) => {
-  const washOrders = orders.filter((o) => Number(o.service_id) === 1);
-  const dryOrders = orders.filter((o) => Number(o.service_id) === 2);
+  const washOrders = orders.filter((o) => getServiceKey(o) === 'wash_by_kilo');
+  const dryOrders = orders.filter((o) => getServiceKey(o) === 'dry_clean');
+  const bucketOrders = orders.filter(
+    (o) => getServiceKey(o) === 'wash_by_bucket' || o.bucket_id != null,
+  );
   const workloads = [];
 
   if (washOrders.length) {
@@ -599,6 +603,17 @@ const buildWorkloads = (orders) => {
     workloads.push({
       key: 'wash_by_kilo',
       value: `${kg} kg | ${washOrders.length} orders`,
+    });
+  }
+
+  if (bucketOrders.length) {
+    const pcs = bucketOrders.reduce(
+      (sum, o) => sum + Number(o.actual_clothes_count || o.clothes_count || 0),
+      0,
+    );
+    workloads.push({
+      key: 'wash_by_bucket',
+      value: `${pcs} pcs | ${bucketOrders.length} orders`,
     });
   }
 
@@ -743,6 +758,9 @@ const fetchMerchantOrders = async ({
       o.pickup_slot_id,
       o.status,
       o.service_id,
+      s.code AS service_code,
+      s.name AS service_name,
+      o.bucket_id,
       o.estimated_weight_min,
       o.estimated_weight_max,
       o.actual_weight,
@@ -756,6 +774,7 @@ const fetchMerchantOrders = async ({
       ts.shift_name AS pickup_shift_name,
       ir.issue_type AS open_issue_type
     FROM orders o
+    LEFT JOIN services s ON s.id = o.service_id
     LEFT JOIN service_types st ON o.service_type_id = st.id
     LEFT JOIN time_slots ts ON o.pickup_slot_id = ts.id
     LEFT JOIN LATERAL (

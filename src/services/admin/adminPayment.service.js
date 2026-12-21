@@ -25,11 +25,6 @@ const VENDOR_CONFIRMED_SQL = `(
   END
 )`;
 
-const SERVICE_CONFIG = {
-  1: { key: 'wash_by_kilo' },
-  2: { key: 'dry_clean' },
-};
-
 const formatDate = (date) => date.toLocaleDateString('en-CA');
 
 const getDateRange = (period) => {
@@ -121,8 +116,9 @@ const isExpressOrder = (serviceTypeName) =>
   typeof serviceTypeName === 'string' &&
   serviceTypeName.toLowerCase().includes('express');
 
-const getServiceKey = (serviceId) =>
-  SERVICE_CONFIG[Number(serviceId)]?.key || 'wash_by_kilo';
+const getServiceKey = (order) =>
+  (order?.service_code ? String(order.service_code).trim().toLowerCase() : null) ||
+  'wash_by_kilo';
 
 const formatCustomerId = (userId) => `CUST${String(userId).padStart(3, '0')}`;
 
@@ -198,6 +194,8 @@ const fetchOrders = async (
       COALESCE(o.address_snapshot->>'receiver_name', uad.receiver_name) AS receiver_name,
       COALESCE(o.address_snapshot->>'contact_number', uad.contact_number) AS receiver_contact_number,
       o.service_id,
+      s.code AS service_code,
+      s.name AS service_name,
       o.payment_status,
       o.invoice_number,
       o.pickup_slot_id,
@@ -234,6 +232,7 @@ const fetchOrders = async (
       pg.name AS zone_name
     FROM orders o
     LEFT JOIN users u ON u.id = o.user_id
+    LEFT JOIN services s ON s.id = o.service_id
     LEFT JOIN service_types st ON st.id = o.service_type_id
     LEFT JOIN coupons c ON c.id = o.applied_coupon_id
     LEFT JOIN user_address_details uad ON uad.id = o.address_id
@@ -414,7 +413,8 @@ const mapTransaction = (order) => {
         : null,
     receiver_name: order.receiver_name || null,
     receiver_contact_number: order.receiver_contact_number || null,
-    service_type: getServiceKey(order.service_id),
+    service_type: getServiceKey(order),
+    service_name: order.service_name || null,
     service_category: isExpressOrder(order.service_type_name) ? 'express' : 'regular',
     amount: finalAmount,
     remaining:
