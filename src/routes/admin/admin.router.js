@@ -93,8 +93,12 @@ router.get('/customers/:id', authenticate, isAdmin, adminCustomerController.getA
 router.get('/customers/:id/orders', authenticate, isAdmin, adminCustomerController.getAdminCustomerOrders);
 router.post('/addCity', authenticate, cityUpload.single('image'), adminCityController.addCity);
 router.post('/updateCity/:id', authenticate, cityUpload.single('image'), adminCityController.updateCityById);
-router.post('/addService', authenticate, serviceUpload.single('image'), adminServiceController.addService);
-router.put('/updateService/:id', authenticate, serviceUpload.single('image'), adminServiceController.updateServiceById);
+const serviceUploadFields = serviceUpload.fields([
+  { name: 'image', maxCount: 1 },
+  { name: 'secondary_image', maxCount: 1 },
+]);
+router.post('/addService', authenticate, serviceUploadFields, adminServiceController.addService);
+router.put('/updateService/:id', authenticate, serviceUploadFields, adminServiceController.updateServiceById);
 router.post('/addServiceZonePrice', authenticate, adminServiceController.addServiceZonePrices);
 router.get('/services/:id/zone-prices', authenticate, adminServiceController.getServiceZonePricesById);
 router.post('/services/:id/zone-prices', authenticate, adminServiceController.addServiceZonePrices);

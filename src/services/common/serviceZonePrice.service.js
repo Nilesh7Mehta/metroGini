@@ -73,7 +73,12 @@ export const getServicesForCatalog = async ({ pincode, pincode_group_id } = {}) 
     `SELECT
        s.id,
        s.name,
+       s.code,
        s.image,
+       s.secondary_image,
+       s.button_text,
+       s.description,
+       s.notice,
        s.is_active,
        s.created_at,
        s.updated_at,

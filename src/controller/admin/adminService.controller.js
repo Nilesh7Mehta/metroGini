@@ -22,7 +22,10 @@ const handleError = (res, err, next) => {
 
 export const addService = async (req, res, next) => {
   try {
-    const data = await createService(req.body, req.file?.path);
+    const data = await createService(req.body, {
+      imagePath: req.files?.image?.[0]?.path ?? req.file?.path,
+      secondaryImagePath: req.files?.secondary_image?.[0]?.path,
+    });
 
     return res.status(201).json({
       success: true,
@@ -36,7 +39,10 @@ export const addService = async (req, res, next) => {
 
 export const updateServiceById = async (req, res, next) => {
   try {
-    const data = await updateService(req.params.id, req.body, req.file?.path);
+    const data = await updateService(req.params.id, req.body, {
+      imagePath: req.files?.image?.[0]?.path ?? req.file?.path,
+      secondaryImagePath: req.files?.secondary_image?.[0]?.path,
+    });
 
     return res.status(200).json({
       success: true,
