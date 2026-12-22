@@ -351,6 +351,7 @@ const mapPayout = (row) =>
         status: row.status,
         paid_at: row.paid_at,
         payment_reference: row.payment_reference || null,
+        payment_proof: row.payment_proof || null,
         notes: row.notes || null,
         total_incentive: Number(row.total_incentive),
       }
@@ -518,8 +519,9 @@ export const getAdminRiderIncentiveDetail = async (riderIdRaw, { month } = {}) =
 
 export const markRiderIncentivePaid = async (
   riderIdRaw,
-  { month, payment_reference, notes } = {},
+  { month, payment_reference, notes, payment_proof } = {},
   adminId = null,
+  paymentProofPath = null,
 ) => {
   const riderId = parseOptionalId(riderIdRaw, "rider id");
   if (riderId == null) throw { status: 400, message: "rider id is required" };
@@ -543,13 +545,16 @@ export const markRiderIncentivePaid = async (
     throw { status: 400, message: "No incentive earned for this month" };
   }
 
+  const resolvedProof =
+    (paymentProofPath || payment_proof || "").trim().replace(/\\/g, "/") || null;
+
   const { rows } = await sql.query(
     `INSERT INTO rider_incentive_payouts (
        rider_id, month, pickup_count, delivery_count, pickup_amount,
        delivery_amount, total_incentive, zone_breakdown, lines, status,
-       payment_reference, notes, paid_at, paid_by_admin_id
+       payment_reference, payment_proof, notes, paid_at, paid_by_admin_id
      )
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, 'paid', $10, $11, NOW(), $12)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, 'paid', $10, $11, $12, NOW(), $13)
      ON CONFLICT (rider_id, month) DO UPDATE SET
        pickup_count = EXCLUDED.pickup_count,
        delivery_count = EXCLUDED.delivery_count,
@@ -560,6 +565,7 @@ export const markRiderIncentivePaid = async (
        lines = EXCLUDED.lines,
        status = 'paid',
        payment_reference = EXCLUDED.payment_reference,
+       payment_proof = EXCLUDED.payment_proof,
        notes = EXCLUDED.notes,
        paid_at = NOW(),
        paid_by_admin_id = EXCLUDED.paid_by_admin_id,
@@ -577,6 +583,7 @@ export const markRiderIncentivePaid = async (
       JSON.stringify(summary.zones),
       JSON.stringify(lines),
       payment_reference ? String(payment_reference).trim().slice(0, 120) : null,
+      resolvedProof ? resolvedProof.slice(0, 500) : null,
       notes ? String(notes).trim() : null,
       Number.isInteger(Number(adminId)) ? Number(adminId) : null,
     ],

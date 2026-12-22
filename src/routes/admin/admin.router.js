@@ -42,6 +42,7 @@ const serviceUpload = createUploader("services", 2 * 1024 * 1024);
 const knowAboutUsUpload = createUploader("know-about-us", 2 * 1024 * 1024);
 const howWeWorkUpload = createUploader("how-we-work", 10 * 1024 * 1024);
 const bucketUpload = createUploader("buckets", 2 * 1024 * 1024);
+const riderIncentiveUpload = createUploader("rider-incentives", 5 * 1024 * 1024);
 const router = express.Router();
 router.post('/login', adminController.loginAdmin);
 
@@ -128,7 +129,11 @@ router.get('/rider-incentives/zone-rates', adminRiderIncentiveController.getZone
 router.put('/rider-incentives/zone-rates', adminRiderIncentiveController.updateZoneRates);
 router.get('/rider-incentives', adminRiderIncentiveController.listRiderIncentives);
 router.get('/rider-incentives/riders/:riderId', adminRiderIncentiveController.getRiderIncentiveDetail);
-router.post('/rider-incentives/riders/:riderId/pay', adminRiderIncentiveController.payRiderIncentive);
+router.post(
+  '/rider-incentives/riders/:riderId/pay',
+  riderIncentiveUpload.single('payment_proof'),
+  adminRiderIncentiveController.payRiderIncentive,
+);
 router.get('/riders', authenticate, adminRiderController.getAdminRiders);
 router.post('/riders', authenticate, adminRiderController.createAdminRider);
 router.get('/riders/overview', authenticate, adminRiderController.getAdminRidersOverview);

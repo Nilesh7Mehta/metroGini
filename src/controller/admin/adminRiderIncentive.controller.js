@@ -57,13 +57,14 @@ export const getRiderIncentiveDetail = async (req, res, next) => {
   }
 };
 
-// POST /api/admin/rider-incentives/riders/:riderId/pay  { month, payment_reference?, notes? }
+// POST /api/admin/rider-incentives/riders/:riderId/pay  { month, payment_reference?, notes?, payment_proof? }
 export const payRiderIncentive = async (req, res, next) => {
   try {
     const data = await markRiderIncentivePaid(
       req.params.riderId,
       req.body || {},
       req.user?.id ?? null,
+      req.file?.path ?? null,
     );
     return res
       .status(200)
