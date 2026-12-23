@@ -581,10 +581,11 @@ const fetchVendorTaskOrders = async (vendor_id, taskDeadline) => {
       s.code AS service_code,
       s.name AS service_name,
       o.bucket_id,
-      s.image AS service_image,
+      COALESCE(b.image, s.image) AS service_image,
       st.name AS service_type_name
     FROM orders o
     JOIN services s ON o.service_id = s.id
+    LEFT JOIN buckets b ON o.bucket_id = b.id
     LEFT JOIN service_types st ON o.service_type_id = st.id
     WHERE o.vendor_id = $1
       AND o.vendor_received_at IS NOT NULL
@@ -1484,10 +1485,11 @@ export const getVendorOrdersService = async (vendor_id, selectedDate, query = {}
       s.code AS service_code,
       s.name AS service_name,
       o.bucket_id,
-      s.image AS service_image,
+      COALESCE(b.image, s.image) AS service_image,
       st.name AS service_type_name
     FROM orders o
     JOIN services s ON o.service_id = s.id
+    LEFT JOIN buckets b ON o.bucket_id = b.id
     LEFT JOIN service_types st ON o.service_type_id = st.id
     WHERE o.vendor_id = $1
       AND o.pickup_date = $2::date
