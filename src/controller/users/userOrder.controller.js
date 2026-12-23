@@ -184,7 +184,7 @@ export const reviewOrder = async (req, res, next) => {
     return res.status(200).json({
       order_id: req.params.id,
       is_bucket_order: isBucketOrder,
-      coupons_allowed: !isBucketOrder,
+      coupons_allowed: true,
       bucket: isBucketOrder
         ? {
             id: order.bucket_id != null ? Number(order.bucket_id) : null,
@@ -224,10 +224,25 @@ export const reviewOrder = async (req, res, next) => {
             bucket_price: Math.round(
               Number(pricing.bucket_price || pricing.gross_total) || 0,
             ),
-            subtotal_before_gst: Math.round(Number(pricing.gross_total) || 0),
+            subtotal_before_gst: Math.round(
+              Number(pricing.subtotal_before_gst ?? pricing.gross_total) || 0,
+            ),
             gst: Math.round(Number(pricing.gst || 0)),
-            discount: 0,
-            coupon: null,
+            discount: Math.round(Number(pricing.discount) || 0),
+            coupon:
+              order.applied_referral_code_id || !order.coupon_code
+                ? null
+                : {
+                    coupon_code: order.coupon_code,
+                    discount_type: order.discount_type,
+                    discount_value: order.discount_value,
+                  },
+            referral: order.applied_referral_code_id
+              ? {
+                  referral_code: order.coupon_code,
+                  code: order.coupon_code,
+                }
+              : null,
             advance_payment: 0,
             remaining_payment: Math.round(Number(pricing.final_total) || 0),
             total_payable_now: 0,

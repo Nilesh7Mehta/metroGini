@@ -114,7 +114,8 @@ export const calculateOrderPricing = (order) => {
     const avg_weight =
       (Number(order.estimated_weight_min) + Number(order.estimated_weight_max)) /
       2;
-    const { gst, final_total } = applyGst(gross_total);
+    const { discount, net_total } = applyCouponDiscount(gross_total, order);
+    const { gst, final_total } = applyGst(net_total);
 
     return {
       avg_weight,
@@ -124,7 +125,8 @@ export const calculateOrderPricing = (order) => {
       peak_charge: 0,
       gross_total,
       bucket_price: gross_total,
-      discount: 0,
+      subtotal_before_gst: net_total,
+      discount,
       gst,
       final_total,
       advance_payment: 0,
