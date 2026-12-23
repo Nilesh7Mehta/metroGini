@@ -904,6 +904,8 @@ const fetchAdminOrderById = async (orderId) => {
       o.estimated_weight_max,
       o.actual_weight,
       o.actual_clothes_count,
+      o.rider_weight,
+      o.rider_clothes_count,
       o.base_price_per_kg,
       o.extra_price_per_kg,
       o.flat_fee,
@@ -1217,6 +1219,14 @@ export const getAdminOrderOperationsService = async (orderId) => {
       merchant: formatMerchantLabel(order.vendor_name, order.vendor_id),
       verified_count: verifiedCount,
       actual_weight: actualWeight,
+      rider_count:
+        order.rider_clothes_count != null
+          ? formatCountLabel(order.rider_clothes_count, 'Items')
+          : 'N/A',
+      rider_weight:
+        order.rider_weight != null
+          ? `${parseFloat(Number(order.rider_weight).toFixed(1))}kg`
+          : 'N/A',
       count_difference: formatCountDifference(
         order.actual_clothes_count,
         order.clothes_count,

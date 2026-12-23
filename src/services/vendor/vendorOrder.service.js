@@ -1526,6 +1526,8 @@ export const getOrderDetailsService = async (vendor_id, order_id) => {
       o.clothes_count,
       o.actual_clothes_count,
       o.actual_weight,
+      o.rider_clothes_count,
+      o.rider_weight,
       o.is_stained,
       o.stain_images,
       o.is_damaged,
@@ -1535,6 +1537,10 @@ export const getOrderDetailsService = async (vendor_id, order_id) => {
       o.vendor_request_markup,
       o.vendor_revenue,
       o.vendor_amount_per_kg,
+      o.discount_price,
+      o.amount_paid,
+      o.remaining_amount,
+      o.payment_status,
       s.code AS service_code,
       s.name AS service_name,
       o.bucket_id,
@@ -1604,6 +1610,12 @@ export const getOrderDetailsService = async (vendor_id, order_id) => {
       ? parseInt(order.actual_clothes_count, 10)
       : null,
     actual_weight: order.actual_weight ? parseFloat(order.actual_weight) : null,
+    rider_clothes_count:
+      order.rider_clothes_count != null
+        ? parseInt(order.rider_clothes_count, 10)
+        : null,
+    rider_weight:
+      order.rider_weight != null ? parseFloat(order.rider_weight) : null,
     is_stained: order.is_stained ? parseInt(order.is_stained, 10) : 0,
     stain_images: normalizeStainImages(order.stain_images),
     stain_sizes: normalizeStainSizes(order.stain_images),
@@ -1674,6 +1686,14 @@ export const getOrderDetailsService = async (vendor_id, order_id) => {
         ? parseFloat(order.vendor_revenue)
         : null,
       final_total: order.final_total ? parseFloat(order.final_total) : null,
+      coupon_discount:
+        order.discount_price != null ? parseFloat(order.discount_price) : 0,
+      amount_paid: parseFloat(order.amount_paid || 0),
+      remaining_amount:
+        order.remaining_amount != null
+          ? parseFloat(order.remaining_amount)
+          : null,
+      payment_status: order.payment_status ?? null,
     },
   };
 };
@@ -1927,7 +1947,8 @@ export const confirmWeightService = async (vendor_id, order_id, payload) => {
 export const finalizeOrderService = async (vendor_id, order_id) => {
   const orderCheck = await sql.query(
     `SELECT o.id, o.status, o.user_id, o.final_total, o.actual_weight,
-            o.actual_clothes_count, o.remaining_amount,
+            o.actual_clothes_count, o.remaining_amount, o.amount_paid,
+            o.payment_status, o.vendor_revenue,
             c.coupon_code, u.full_name, u.mobile
      FROM orders o
      LEFT JOIN coupons c ON c.id = o.applied_coupon_id
@@ -1946,7 +1967,7 @@ export const finalizeOrderService = async (vendor_id, order_id) => {
     throw { status: 400, message: 'Order can only be finalized when status is in_process' };
   }
 
-  if (!order.actual_weight) {
+  if (!order.actual_weight || order.vendor_revenue == null || order.final_total == null) {
     throw { status: 400, message: 'Please confirm the actual weight before finalizing' };
   }
 
@@ -2001,6 +2022,9 @@ export const finalizeOrderService = async (vendor_id, order_id) => {
     order_id: parseInt(order_id, 10),
     status: 'order_finalized',
     final_total: parseFloat(order.final_total),
+    amount_paid: parseFloat(order.amount_paid || 0),
+    remaining_amount: parseFloat(order.remaining_amount || 0),
+    payment_status: order.payment_status ?? null,
     timestamps,
     order_finalized_at: timestamps.order_finalized_at,
   };

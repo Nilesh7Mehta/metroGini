@@ -589,7 +589,10 @@ export const handoverToVendorService = async (rider_id, order_id, vendor_id) => 
   };
 };
 
-/** Rider pre-fills clothes + weight; vendor confirm APIs can overwrite later. */
+/**
+ * Rider-reported clothes + weight (reference only). actual_* are set by the
+ * vendor confirm-clothes / confirm-weight APIs, which also compute the bill.
+ */
 export const updateClothesAndWeightService = async (
   rider_id,
   order_id,
@@ -638,8 +641,8 @@ export const updateClothesAndWeightService = async (
 
   await sql.query(
     `UPDATE orders
-     SET actual_clothes_count = $1,
-         actual_weight = $2,
+     SET rider_clothes_count = $1,
+         rider_weight = $2,
          updated_at = NOW()
      WHERE id = $3`,
     [clothes, weight, order_id],
@@ -647,6 +650,8 @@ export const updateClothesAndWeightService = async (
 
   return {
     order_id: parseInt(order_id, 10),
+    rider_clothes_count: clothes,
+    rider_weight: weight,
     actual_clothes_count: clothes,
     actual_weight: weight,
     status: order.status,
